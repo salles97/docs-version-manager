@@ -14,6 +14,7 @@ from doc_version_manager.packages.naming import (
     build_tag_name,
     next_version_number,
     normalize_package_code,
+    parse_version_number,
     tag_prefix,
     validate_author,
     validate_filename,
@@ -91,41 +92,45 @@ async def publish_file(
                 last_error = exc
                 continue
 
-            tag = build_tag_name(package, filename, version)
-            try:
-                await github.create_tag(repository, tag, result.commit_sha)
-            except GitHubRequestRejectedError as exc:
-                last_error = exc
-                existing = await github.list_matching_tags(
-                    repository,
-                    tag_prefix(package, filename),
-                )
-                matched = next(
-                    (
-                        item.name
-                        for item in existing
-                        if item.commit_sha == result.commit_sha
-                    ),
-                    None,
-                )
-                if matched is not None:
-                    version_label = matched.rsplit("/", 1)[-1]
-                    return PublishedFile(
-                        pacote=package,
-                        arquivo=filename,
-                        versao=version_label,
-                        commitSha=result.commit_sha,
-                        caminho=path,
+            for _ in range(MAX_PUBLISH_ATTEMPTS):
+                tag = build_tag_name(package, filename, version)
+                try:
+                    await github.create_tag(repository, tag, result.commit_sha)
+                except GitHubRequestRejectedError as exc:
+                    last_error = exc
+                    existing = await github.list_matching_tags(
+                        repository,
+                        tag_prefix(package, filename),
                     )
-                continue
+                    matched = next(
+                        (
+                            item.name
+                            for item in existing
+                            if item.commit_sha == result.commit_sha
+                            and parse_version_number(item.name) is not None
+                        ),
+                        None,
+                    )
+                    if matched is not None:
+                        version_label = matched.rsplit("/", 1)[-1]
+                        return PublishedFile(
+                            pacote=package,
+                            arquivo=filename,
+                            versao=version_label,
+                            commitSha=result.commit_sha,
+                            caminho=path,
+                        )
+                    version = next_version_number([item.name for item in existing])
+                    continue
 
-            return PublishedFile(
-                pacote=package,
-                arquivo=filename,
-                versao=f"v{version}",
-                commitSha=result.commit_sha,
-                caminho=path,
-            )
+                return PublishedFile(
+                    pacote=package,
+                    arquivo=filename,
+                    versao=f"v{version}",
+                    commitSha=result.commit_sha,
+                    caminho=path,
+                )
+            break
 
     if last_error is not None:
         raise last_error

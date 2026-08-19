@@ -55,6 +55,28 @@ async def test_publish_without_api_key_is_unauthorized() -> None:
     assert response.status_code == 401
 
 
+async def test_publish_retries_taken_tag_without_extra_commit() -> None:
+    github = FakeGitHub()
+    github.fail_create_tag_once = 1
+    application, github = _app(github)
+    async with AsyncClient(
+        transport=ASGITransport(app=application),
+        base_url="http://test",
+    ) as client:
+        response = await client.post(
+            "/pacotes/PAC-001/arquivos",
+            files={"arquivo": ("modelo.ifc", b"ifc-one", "application/octet-stream")},
+            data={"authorName": "Ada", "authorEmail": "ada@example.com"},
+            headers={"X-Api-Key": "test-key"},
+        )
+
+    assert response.status_code == 201
+    assert response.json()["versao"] == "v2"
+    assert github.commits == 1
+    assert github.tags["PAC-001/modelo.ifc/v1"] == "other-sha"
+    assert github.tags["PAC-001/modelo.ifc/v2"] == "commit-1"
+
+
 async def test_publish_rejects_disallowed_extension() -> None:
     application, _ = _app()
     async with AsyncClient(
