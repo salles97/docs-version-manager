@@ -21,3 +21,10 @@ SessionFactory = async_sessionmaker(engine, expire_on_commit=False)
 async def get_session() -> AsyncIterator[AsyncSession]:
     async with SessionFactory() as session:
         yield session
+
+
+from doc_version_manager.auth import models as auth_models  # noqa: F401
+from doc_version_manager.condominiums import (  # noqa: F401
+    models as condominium_models,
+)
+from doc_version_manager.documents import models as document_models  # noqa: F401
