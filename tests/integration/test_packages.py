@@ -40,3 +40,21 @@ async def test_list_packages_requires_api_key() -> None:
     ) as client:
         response = await client.get("/pacotes")
     assert response.status_code == 401
+
+
+async def test_non_ascii_api_key_returns_401_json() -> None:
+    get_settings.cache_clear()
+    application = create_app()
+    application.dependency_overrides[get_github] = lambda: FakeGitHub()
+    async with AsyncClient(
+        transport=ASGITransport(app=application),
+        base_url="http://test",
+    ) as client:
+        response = await client.get(
+            "/pacotes",
+            headers={"X-Api-Key": "chave-não-ascii".encode("latin-1")},
+        )
+    assert response.status_code == 401
+    assert response.json() == {
+        "error": {"code": "unauthorized", "message": "Não autenticado"}
+    }

@@ -16,7 +16,14 @@ api_key_header = APIKeyHeader(
 
 def require_api_key(provided: str | None, settings: Settings) -> None:
     expected = settings.api_key.get_secret_value()
-    if not expected or not provided or not secrets.compare_digest(provided, expected):
+    if (
+        not expected
+        or not provided
+        or not secrets.compare_digest(
+            provided.encode("utf-8"),
+            expected.encode("utf-8"),
+        )
+    ):
         raise AppError(401, "unauthorized", "Não autenticado")
 
 

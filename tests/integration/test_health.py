@@ -45,3 +45,22 @@ async def test_ready_is_unavailable_when_github_repo_missing() -> None:
     ) as client:
         response = await client.get("/ready")
     assert response.status_code == 404
+
+
+async def test_unexpected_error_returns_500_without_internals() -> None:
+    application = create_app()
+
+    def boom() -> FakeGitHub:
+        raise RuntimeError("secret internals")
+
+    application.dependency_overrides[get_github] = boom
+    async with AsyncClient(
+        transport=ASGITransport(app=application, raise_app_exceptions=False),
+        base_url="http://test",
+    ) as client:
+        response = await client.get("/ready")
+    assert response.status_code == 500
+    assert response.json() == {
+        "error": {"code": "internal_error", "message": "Erro interno"}
+    }
+    assert "secret internals" not in response.text

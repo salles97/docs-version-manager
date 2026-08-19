@@ -1,9 +1,12 @@
+import logging
 from dataclasses import dataclass
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -19,6 +22,7 @@ ERRORS_BY_STATUS: dict[int, tuple[str, str]] = {
     404: ("not_found", "Recurso não encontrado"),
     409: ("conflict", "Conflito"),
     422: ("validation_error", "Dados inválidos"),
+    500: ("internal_error", "Erro interno"),
     502: ("upstream_error", "Falha no serviço externo"),
     503: ("service_unavailable", "Serviço indisponível"),
 }
@@ -55,3 +59,12 @@ def register_error_handlers(app: FastAPI) -> None:
         default = ("http_error", "Erro HTTP")
         code, message = ERRORS_BY_STATUS.get(exc.status_code, default)
         return error_response(exc.status_code, code, message)
+
+    @app.exception_handler(Exception)
+    async def handle_unexpected_error(
+        request: Request,
+        exc: Exception,
+    ) -> JSONResponse:
+        logger.exception("Unhandled error")
+        code, message = ERRORS_BY_STATUS[500]
+        return error_response(500, code, message)

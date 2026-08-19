@@ -20,9 +20,9 @@ Copie `.env.example` para `.env` e preencha:
 
 1. Em uma organização do GitHub, acesse **Settings > Developer settings >
    GitHub Apps > New GitHub App**.
-2. Em **Repository permissions**, habilite:
-   - **Administration: Read and write**;
+2. Em **Repository permissions**, habilite apenas:
    - **Contents: Read and write**.
+   A App não cria repositórios; não habilite Administration.
 3. Crie a App, anote o **App ID** e gere uma chave privada.
 4. Instale a App na organização e anote o **Installation ID** exibido na URL da
    instalação.

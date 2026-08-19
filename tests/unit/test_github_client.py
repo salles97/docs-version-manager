@@ -252,6 +252,26 @@ async def test_stream_file_yields_raw_chunks_at_ref() -> None:
     )
 
 
+class ExplodingStream(httpx.AsyncByteStream):
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        raise AssertionError("should not iterate body on 404")
+        if False:
+            yield b""
+
+
+@respx.mock
+async def test_stream_file_404_raises_without_iterating_chunks() -> None:
+    respx.post(TOKEN_URL).mock(return_value=token_response())
+    respx.get(
+        "https://api.github.com/repos/acme/repo/contents/docs/a.txt",
+        params={"ref": "commit-sha"},
+    ).mock(return_value=httpx.Response(404, stream=ExplodingStream()))
+    client = GitHubClient.for_test("acme", "9", "app-jwt")
+
+    with pytest.raises(GitHubNotFoundError):
+        await client.stream_file("acme/repo", "docs/a.txt", "commit-sha")
+
+
 @respx.mock
 async def test_list_directory_returns_entries_and_empty_on_404() -> None:
     respx.post(TOKEN_URL).mock(return_value=token_response())

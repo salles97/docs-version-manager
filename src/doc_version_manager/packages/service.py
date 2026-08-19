@@ -9,6 +9,7 @@ from doc_version_manager.errors import AppError
 from doc_version_manager.github.errors import (
     GitHubConflictError,
     GitHubRequestRejectedError,
+    GitHubUncertainError,
 )
 from doc_version_manager.github.models import GitHubTag
 from doc_version_manager.github.protocol import GitHubGateway
@@ -104,7 +105,7 @@ async def publish_file(
                 tag = build_tag_name(package, filename, version)
                 try:
                     await github.create_tag(repository, tag, result.commit_sha)
-                except GitHubRequestRejectedError as exc:
+                except (GitHubRequestRejectedError, GitHubUncertainError) as exc:
                     last_error = exc
                     existing = await github.list_matching_tags(
                         repository,
@@ -128,6 +129,8 @@ async def publish_file(
                             commitSha=result.commit_sha,
                             caminho=path,
                         )
+                    if isinstance(exc, GitHubUncertainError):
+                        continue
                     version = next_version_number([item.name for item in existing])
                     continue
 
