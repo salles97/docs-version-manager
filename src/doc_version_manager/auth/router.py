@@ -20,6 +20,10 @@ from doc_version_manager.errors import AppError
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 password_hash = PasswordHash.recommended()
+DUMMY_PASSWORD_HASH = (
+    "$argon2id$v=19$m=65536,t=3,p=4$batOmHfBGzZzL1XjqFUc7Q"
+    "$g/HyZA2cto6z+TyVAUA13yl0pSQfSYWAwW5iuOxeyaU"
+)
 
 
 class LoginRequest(BaseModel):
@@ -53,10 +57,16 @@ async def login(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> TokenResponse:
     user = await session.scalar(select(User).where(User.email == body.email))
+    encoded_password = (
+        user.password_hash
+        if user is not None and user.status == "ACTIVE"
+        else DUMMY_PASSWORD_HASH
+    )
+    password_is_valid = _password_matches(body.password, encoded_password)
     if (
         user is None
         or user.status != "ACTIVE"
-        or not _password_matches(body.password, user.password_hash)
+        or not password_is_valid
     ):
         raise AppError(401, "invalid_credentials", "Credenciais inválidas")
     return TokenResponse(

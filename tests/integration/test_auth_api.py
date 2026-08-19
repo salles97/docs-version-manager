@@ -25,6 +25,7 @@ from doc_version_manager.condominiums.models import (
     PrincipalType,
 )
 from doc_version_manager.database import SessionFactory
+from doc_version_manager.errors import AppError
 from doc_version_manager.main import create_app
 
 password_hash = PasswordHash.recommended()
@@ -128,6 +129,39 @@ async def test_inactive_user_cannot_log_in(client: AsyncClient) -> None:
     assert response.json()["error"]["code"] == "invalid_credentials"
 
 
+async def test_login_always_performs_one_argon2_verification(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await create_user(email="inactive@example.com", status="INACTIVE")
+    observed_hashes: list[str] = []
+    real_verify = PasswordHash.verify
+
+    def observe_verify(
+        self: PasswordHash,
+        password: str | bytes,
+        encoded: str | bytes,
+    ) -> bool:
+        observed_hashes.append(str(encoded))
+        return real_verify(self, password, encoded)
+
+    monkeypatch.setattr(PasswordHash, "verify", observe_verify)
+
+    missing = await client.post(
+        "/auth/token",
+        json={"email": "missing@example.com", "password": "password"},
+    )
+    inactive = await client.post(
+        "/auth/token",
+        json={"email": "inactive@example.com", "password": "password"},
+    )
+
+    assert missing.status_code == inactive.status_code == 401
+    assert missing.json() == inactive.json()
+    assert len(observed_hashes) == 2
+    assert observed_hashes[0] == observed_hashes[1]
+
+
 async def test_service_api_key_resolves_service_identity(
     client: AsyncClient,
 ) -> None:
@@ -159,6 +193,16 @@ async def test_invalid_api_key_returns_401(client: AsyncClient) -> None:
     response = await client.get(
         "/test/identity",
         headers={"X-API-Key": "invalid-secret"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "invalid_credentials"
+
+
+async def test_invalid_bearer_returns_401(client: AsyncClient) -> None:
+    response = await client.get(
+        "/test/identity",
+        headers={"Authorization": "Bearer invalid-token"},
     )
 
     assert response.status_code == 401
@@ -293,10 +337,11 @@ async def test_missing_access_grant_returns_forbidden() -> None:
         await session.refresh(condominium)
         identity = Identity(user.id, PrincipalType.USER, user.email)
 
-        with pytest.raises(Exception) as caught:
+        with pytest.raises(AppError) as caught:
             await require_condominium_access(condominium.id, identity, session)
 
-    assert getattr(caught.value, "status_code", None) == 403
+    assert caught.value.status_code == 403
+    assert caught.value.code == "forbidden"
 
 
 async def test_existing_access_grant_returns_identity() -> None:
