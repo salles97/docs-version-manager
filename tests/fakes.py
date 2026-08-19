@@ -9,6 +9,7 @@ class FakeGitHub:
         self.files: dict[str, bytes] = {}
         self.file_sha: dict[str, str] = {}
         self.tags: dict[str, str] = {}
+        self.contents_by_commit: dict[tuple[str, str], bytes] = {}
         self.commits = 0
         self.fail_put_with_conflict = 0
         self.unavailable = False
@@ -59,6 +60,7 @@ class FakeGitHub:
         sha = f"commit-{self.commits}"
         self.files[path] = content
         self.file_sha[path] = f"blob-{self.commits}"
+        self.contents_by_commit[(path, sha)] = content
         return CommitResult(commit_sha=sha, content_sha=self.file_sha[path])
 
     async def create_tag(self, repository: str, tag: str, commit_sha: str) -> None:
@@ -80,12 +82,11 @@ class FakeGitHub:
         ]
 
     async def get_file(self, repository: str, path: str, ref: str) -> bytes:
-        for tag, sha in self.tags.items():
-            if tag == ref or sha == ref:
-                return self.files[path]
-        if ref in self.files or path in self.files:
-            return self.files[path]
-        raise GitHubNotFoundError()
+        sha = self.tags.get(ref, ref)
+        content = self.contents_by_commit.get((path, sha))
+        if content is None:
+            raise GitHubNotFoundError()
+        return content
 
     def stream_file(
         self,
