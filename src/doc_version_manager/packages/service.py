@@ -19,7 +19,7 @@ from doc_version_manager.packages.naming import (
     validate_author,
     validate_filename,
 )
-from doc_version_manager.packages.schemas import PublishedFile
+from doc_version_manager.packages.schemas import FileRead, PackageRead, PublishedFile
 
 PUBLISH_LOCK = asyncio.Lock()
 UPLOAD_CHUNK_BYTES = 64 * 1024
@@ -135,3 +135,39 @@ async def publish_file(
     if last_error is not None:
         raise last_error
     raise AppError(409, "conflict", "Não foi possível publicar o arquivo")
+
+
+def _repository(settings: Settings) -> str:
+    return f"{settings.github_org}/{settings.github_repository}"
+
+
+async def list_packages(
+    github: GitHubGateway,
+    settings: Settings,
+) -> list[PackageRead]:
+    entries = await github.list_directory(_repository(settings), "")
+    directories = sorted(
+        (entry for entry in entries if entry.type == "dir"),
+        key=lambda entry: entry.name,
+    )
+    return [PackageRead(codigo=entry.name) for entry in directories]
+
+
+async def list_files(
+    github: GitHubGateway,
+    settings: Settings,
+    package_code: str,
+) -> list[FileRead]:
+    try:
+        package = normalize_package_code(package_code)
+    except ValueError as exc:
+        raise AppError(422, "validation_error", str(exc)) from None
+
+    entries = await github.list_directory(_repository(settings), package)
+    files = [entry for entry in entries if entry.type == "file"]
+    if not files:
+        raise AppError(404, "not_found", "Pacote não encontrado")
+    return [
+        FileRead(nome=entry.name, caminho=entry.path, tamanho=entry.size)
+        for entry in files
+    ]

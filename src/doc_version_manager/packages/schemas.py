@@ -1,6 +1,20 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class PackageRead(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    code: str = Field(alias="codigo")
+
+
+class FileRead(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    name: str = Field(alias="nome")
+    path: str = Field(alias="caminho")
+    size: int = Field(alias="tamanho")
+
+
 class PublishedFile(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
