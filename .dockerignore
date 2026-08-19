@@ -3,7 +3,10 @@
 .mypy_cache
 .pytest_cache
 .ruff_cache
+.superpowers
 .venv
 __pycache__
+*.py[cod]
+.coverage
 docs
 tests
