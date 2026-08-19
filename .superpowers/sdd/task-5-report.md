@@ -2,7 +2,7 @@
 
 ## Status
 
-Correções aprovadas implementadas sobre a base `2c43b78`.
+Correções aprovadas implementadas sobre a base `99bcb11`.
 
 ## Correções
 
@@ -19,6 +19,10 @@ Correções aprovadas implementadas sobre a base `2c43b78`.
 - Rejeições confirmadas do GitHub mudam o registro para `FAILED` com motivo.
   Resultado incerto preserva `PENDING`. Conflito de persistência após a criação
   remota retorna 409 e deixa o condomínio em `FAILED`.
+- O slug de `github_repository` agora é reservado no primeiro commit
+  `PENDING`, antes da chamada ao GitHub. A mesma reserva permanece em
+  `PENDING`, `FAILED` e `ACTIVE`, portanto nomes equivalentes retornam 409 sem
+  uma segunda chamada externa.
 - Commits sujeitos a unicidade tratam `IntegrityError` com rollback e resposta
   409.
 
@@ -28,11 +32,15 @@ Correções aprovadas implementadas sobre a base `2c43b78`.
   validação de pacote e escopo de `git_path`.
 - GREEN: cenários de caminhos entre/no mesmo condomínio, código inválido,
   falha confirmada/incerta e conflito após criação remota foram aprovados.
+- RED adicional: nome equivalente a um condomínio `PENDING` retornava 503 e
+  efetuava uma segunda chamada ao GitHub.
+- GREEN adicional: o registro `PENDING` contém o slug reservado e a tentativa
+  equivalente retorna 409 com apenas uma chamada externa.
 
 ## Testes e qualidade
 
-- Testes focados: 21 aprovados.
-- Suíte completa: 61 aprovados.
+- Testes focados: 22 aprovados.
+- Suíte completa: 62 aprovados.
 - Ruff: aprovado.
 - mypy estrito: aprovado em 27 arquivos.
 - Migração `0001 -> 0002` aplicada com sucesso no PostgreSQL de integração.
@@ -44,5 +52,7 @@ Correções aprovadas implementadas sobre a base `2c43b78`.
   oferece operação compensatória de exclusão.
 - Registros `PENDING` causados por resultado incerto exigirão reconciliação
   posterior.
+- Registros `FAILED` mantêm a reserva do slug; uma nova tentativa exige fluxo
+  explícito de reconciliação ou liberação, em vez de retry cego.
 - Permanecem os avisos preexistentes da chave HMAC de desenvolvimento com menos
   de 32 bytes.

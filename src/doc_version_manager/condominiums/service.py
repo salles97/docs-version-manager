@@ -94,7 +94,7 @@ async def create_condominium(
     condominium = Condominium(
         name=name,
         github_owner=None,
-        github_repository=None,
+        github_repository=slug,
         status="PENDING",
         failure_reason=None,
         created_at=datetime.now(UTC),

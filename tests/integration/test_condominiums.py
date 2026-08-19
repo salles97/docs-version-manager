@@ -158,6 +158,42 @@ async def test_uncertain_github_failure_keeps_pending_condominium(
     assert condominium is not None
     assert condominium.status == "PENDING"
     assert condominium.failure_reason is None
+    assert condominium.github_repository == "residencial"
+
+
+async def test_reserved_pending_slug_blocks_equivalent_second_creation(
+    api: tuple[AsyncClient, FakeGitHubGateway],
+) -> None:
+    client, gateway = api
+    _, token = await create_user_and_token(
+        client,
+        email="admin@example.com",
+        is_admin=True,
+    )
+    gateway.error = GitHubUncertainError()
+    headers = {"Authorization": f"Bearer {token}"}
+
+    first = await client.post(
+        "/condominios",
+        headers=headers,
+        json={"nome": "Edifício São José"},
+    )
+    duplicate = await client.post(
+        "/condominios",
+        headers=headers,
+        json={"nome": "Edificio Sao Jose"},
+    )
+
+    assert first.status_code == 503
+    assert duplicate.status_code == 409
+    assert gateway.created_names == ["edificio-sao-jose"]
+    async with SessionFactory() as session:
+        condominium = await session.scalar(
+            select(Condominium).where(Condominium.name == "Edifício São José")
+        )
+    assert condominium is not None
+    assert condominium.status == "PENDING"
+    assert condominium.github_repository == "edificio-sao-jose"
 
 
 async def test_confirmed_github_failure_marks_condominium_failed(
@@ -185,6 +221,7 @@ async def test_confirmed_github_failure_marks_condominium_failed(
     assert condominium is not None
     assert condominium.status == "FAILED"
     assert condominium.failure_reason == "GitHub rejeitou a operação"
+    assert condominium.github_repository == "residencial"
 
 
 async def test_duplicate_condominium_returns_conflict_without_second_repository(
