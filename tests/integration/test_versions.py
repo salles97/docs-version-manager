@@ -33,6 +33,8 @@ password_hash = PasswordHash.recommended()
 class FakeGitHubGateway:
     def __init__(self) -> None:
         self.put_file_calls: list[tuple[str, str, bytes, str]] = []
+        self.file_contents: dict[str, bytes] = {}
+        self.get_file_calls: list[tuple[str, str, str]] = []
         self.error: Exception | None = None
         self.active_puts = 0
         self.max_active_puts = 0
@@ -68,6 +70,10 @@ class FakeGitHubGateway:
         key: str,
     ) -> str | None:
         return None
+
+    async def get_file(self, repository: str, path: str, ref: str) -> bytes:
+        self.get_file_calls.append((repository, path, ref))
+        return self.file_contents[ref]
 
 
 @pytest.fixture(autouse=True)
@@ -318,3 +324,186 @@ async def test_concurrent_uploads_receive_sequential_version_numbers(
     assert sorted(response.json()["numero"] for response in responses) == [1, 2]
     assert len(github.put_file_calls) == 2
     assert github.max_active_puts == 1
+
+
+async def test_lists_versions_in_descending_order_with_number_cursor(
+    version_api: tuple[AsyncClient, str, Document, FakeGitHubGateway],
+) -> None:
+    client, token, document, _github = version_api
+    for number in range(1, 4):
+        response = await client.post(
+            f"/documentos/{document.id}/versoes",
+            **upload_request(token, key=f"request-{number}", content=str(number).encode()),
+        )
+        assert response.status_code == 201
+
+    first_page = await client.get(
+        f"/documentos/{document.id}/versoes",
+        headers={"Authorization": f"Bearer {token}"},
+        params={"limit": 2},
+    )
+    second_page = await client.get(
+        f"/documentos/{document.id}/versoes",
+        headers={"Authorization": f"Bearer {token}"},
+        params={"limit": 2, "cursor": 2},
+    )
+
+    assert first_page.status_code == 200
+    assert [item["numero"] for item in first_page.json()] == [3, 2]
+    assert second_page.status_code == 200
+    assert [item["numero"] for item in second_page.json()] == [1]
+
+
+async def test_gets_version_metadata_by_number(
+    version_api: tuple[AsyncClient, str, Document, FakeGitHubGateway],
+) -> None:
+    client, token, document, _github = version_api
+    created = await client.post(
+        f"/documentos/{document.id}/versoes",
+        **upload_request(token),
+    )
+
+    response = await client.get(
+        f"/documentos/{document.id}/versoes/1",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == created.json()
+    assert "content" not in response.json()
+    assert "credential" not in response.json()
+
+
+async def test_missing_version_returns_not_found(
+    version_api: tuple[AsyncClient, str, Document, FakeGitHubGateway],
+) -> None:
+    client, token, document, _github = version_api
+
+    response = await client.get(
+        f"/documentos/{document.id}/versoes/99",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 404
+
+
+async def test_version_history_isolated_by_condominium_access(
+    version_api: tuple[AsyncClient, str, Document, FakeGitHubGateway],
+) -> None:
+    client, _token, document, _github = version_api
+    user = User(
+        email="outsider@example.com",
+        password_hash=password_hash.hash("password"),
+        is_admin=False,
+        status="ACTIVE",
+        created_at=datetime.now(UTC),
+    )
+    async with SessionFactory() as session:
+        session.add(user)
+        await session.commit()
+    login = await client.post(
+        "/auth/token",
+        json={"email": "outsider@example.com", "password": "password"},
+    )
+
+    response = await client.get(
+        f"/documentos/{document.id}/versoes",
+        headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+    )
+
+    assert response.status_code == 403
+
+
+async def test_restore_publishes_historical_content_as_new_version(
+    version_api: tuple[AsyncClient, str, Document, FakeGitHubGateway],
+) -> None:
+    client, token, document, github = version_api
+    original = await client.post(
+        f"/documentos/{document.id}/versoes",
+        **upload_request(token, content=b"original"),
+    )
+    commit_sha = original.json()["commitSha"]
+    github.file_contents[commit_sha] = b"original"
+    await client.post(
+        f"/documentos/{document.id}/versoes",
+        **upload_request(token, key="request-2", content=b"new"),
+    )
+
+    response = await client.post(
+        f"/documentos/{document.id}/versoes/1/restaurar",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Idempotency-Key": "restore-request",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["numero"] == 3
+    assert response.json()["sourceRevision"] == "restore:1"
+    assert github.get_file_calls == [
+        ("example-org/residencial", document.git_path, commit_sha)
+    ]
+    assert github.put_file_calls[-1][2] == b"original"
+
+
+async def test_repeated_restore_idempotency_key_does_not_create_another_commit(
+    version_api: tuple[AsyncClient, str, Document, FakeGitHubGateway],
+) -> None:
+    client, token, document, github = version_api
+    original = await client.post(
+        f"/documentos/{document.id}/versoes",
+        **upload_request(token, content=b"original"),
+    )
+    github.file_contents[original.json()["commitSha"]] = b"original"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Idempotency-Key": "restore-request",
+    }
+
+    first = await client.post(
+        f"/documentos/{document.id}/versoes/1/restaurar",
+        headers=headers,
+    )
+    second = await client.post(
+        f"/documentos/{document.id}/versoes/1/restaurar",
+        headers=headers,
+    )
+
+    assert first.status_code == 201
+    assert second.status_code == 200
+    assert first.json()["id"] == second.json()["id"]
+    assert len(github.put_file_calls) == 2
+
+
+async def test_failed_version_cannot_be_restored(
+    version_api: tuple[AsyncClient, str, Document, FakeGitHubGateway],
+) -> None:
+    client, token, document, github = version_api
+    github.error = GitHubRequestRejectedError()
+    await client.post(
+        f"/documentos/{document.id}/versoes",
+        **upload_request(token),
+    )
+
+    response = await client.post(
+        f"/documentos/{document.id}/versoes/1/restaurar",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Idempotency-Key": "restore-request",
+        },
+    )
+
+    assert response.status_code == 409
+
+
+async def test_restore_requires_idempotency_header(
+    version_api: tuple[AsyncClient, str, Document, FakeGitHubGateway],
+) -> None:
+    client, token, document, _github = version_api
+
+    response = await client.post(
+        f"/documentos/{document.id}/versoes/1/restaurar",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 422

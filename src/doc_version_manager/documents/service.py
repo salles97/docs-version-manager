@@ -101,6 +101,54 @@ async def _load_context(
     return document, package, condominium
 
 
+async def get_version_context(
+    document_id: UUID,
+    number: int,
+    identity: Identity,
+    session: AsyncSession,
+) -> tuple[Document, Condominium, DocumentVersion]:
+    document, _package, condominium = await _load_context(
+        document_id,
+        identity,
+        session,
+    )
+    version = await session.scalar(
+        select(DocumentVersion).where(
+            DocumentVersion.document_id == document_id,
+            DocumentVersion.number == number,
+        )
+    )
+    if version is None:
+        raise AppError(404, "not_found", "Versão não encontrada")
+    return document, condominium, version
+
+
+async def list_versions(
+    document_id: UUID,
+    identity: Identity,
+    session: AsyncSession,
+    *,
+    limit: int,
+    cursor: int | None,
+) -> list[DocumentVersion]:
+    await _load_context(document_id, identity, session)
+    statement = select(DocumentVersion).where(
+        DocumentVersion.document_id == document_id
+    )
+    if cursor is not None:
+        statement = statement.where(DocumentVersion.number < cursor)
+    versions = await session.scalars(
+        statement.order_by(DocumentVersion.number.desc()).limit(limit)
+    )
+    return list(versions)
+
+
+def require_available(version: DocumentVersion) -> str:
+    if version.status is not VersionStatus.AVAILABLE or version.commit_sha is None:
+        raise AppError(409, "conflict", "Versão não está disponível")
+    return version.commit_sha
+
+
 async def _reserve_version(
     document_id: UUID,
     content: bytes,
@@ -201,8 +249,32 @@ async def publish_version(
         session,
     )
     content = await _read_upload(upload, document.extension)
+    return await _publish_content(
+        document,
+        package,
+        condominium,
+        content,
+        source_revision,
+        idempotency_key,
+        identity,
+        session,
+        github,
+    )
+
+
+async def _publish_content(
+    document: Document,
+    package: Package,
+    condominium: Condominium,
+    content: bytes,
+    source_revision: str,
+    idempotency_key: str,
+    identity: Identity,
+    session: AsyncSession,
+    github: GitHubGateway,
+) -> VersionRead:
     version, created = await _reserve_version(
-        document_id,
+        document.id,
         content,
         source_revision,
         idempotency_key,
@@ -246,3 +318,40 @@ async def publish_version(
     document.current_version_id = version.id
     await session.commit()
     return _version_read(version, created=True)
+
+
+async def restore_version(
+    document_id: UUID,
+    number: int,
+    idempotency_key: str,
+    identity: Identity,
+    session: AsyncSession,
+    github: GitHubGateway,
+) -> VersionRead:
+    document, package, condominium = await _load_context(
+        document_id,
+        identity,
+        session,
+    )
+    version = await session.scalar(
+        select(DocumentVersion).where(
+            DocumentVersion.document_id == document_id,
+            DocumentVersion.number == number,
+        )
+    )
+    if version is None:
+        raise AppError(404, "not_found", "Versão não encontrada")
+    commit_sha = require_available(version)
+    repository = f"{condominium.github_owner}/{condominium.github_repository}"
+    content = await github.get_file(repository, document.git_path, commit_sha)
+    return await _publish_content(
+        document,
+        package,
+        condominium,
+        content,
+        f"restore:{number}",
+        idempotency_key,
+        identity,
+        session,
+        github,
+    )

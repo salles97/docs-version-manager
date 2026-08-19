@@ -7,11 +7,14 @@ from fastapi import (
     Depends,
     File,
     Form,
+    Header,
+    Query,
     Request,
     Response,
     UploadFile,
     status,
 )
+from fastapi.responses import StreamingResponse
 from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,7 +37,13 @@ from doc_version_manager.documents.schemas import (
     PackageResponse,
     VersionRead,
 )
-from doc_version_manager.documents.service import publish_version
+from doc_version_manager.documents.service import (
+    get_version_context,
+    list_versions,
+    publish_version,
+    require_available,
+    restore_version,
+)
 from doc_version_manager.errors import AppError
 from doc_version_manager.github.protocol import GitHubGateway
 
@@ -238,6 +247,106 @@ async def post_version(
         document_id,
         file,
         source_revision,
+        idempotency_key,
+        identity,
+        session,
+        github,
+    )
+    if not version.created:
+        response.status_code = status.HTTP_200_OK
+    return version
+
+
+@router.get(
+    "/documentos/{document_id}/versoes",
+    response_model=list[VersionRead],
+    response_model_by_alias=True,
+)
+async def get_versions(
+    document_id: UUID,
+    identity: Annotated[Identity, Depends(get_current_identity)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    cursor: Annotated[int | None, Query(ge=1)] = None,
+) -> list[VersionRead]:
+    versions = await list_versions(
+        document_id,
+        identity,
+        session,
+        limit=limit,
+        cursor=cursor,
+    )
+    return [VersionRead.model_validate(version) for version in versions]
+
+
+@router.get(
+    "/documentos/{document_id}/versoes/{number}",
+    response_model=VersionRead,
+    response_model_by_alias=True,
+)
+async def get_version(
+    document_id: UUID,
+    number: int,
+    identity: Annotated[Identity, Depends(get_current_identity)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> VersionRead:
+    _document, _condominium, version = await get_version_context(
+        document_id,
+        number,
+        identity,
+        session,
+    )
+    return VersionRead.model_validate(version)
+
+
+@router.get("/documentos/{document_id}/versoes/{number}/download")
+async def download_version(
+    document_id: UUID,
+    number: int,
+    identity: Annotated[Identity, Depends(get_current_identity)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    github: Annotated[GitHubGateway, Depends(get_github_gateway)],
+) -> StreamingResponse:
+    document, condominium, version = await get_version_context(
+        document_id,
+        number,
+        identity,
+        session,
+    )
+    commit_sha = require_available(version)
+    repository = f"{condominium.github_owner}/{condominium.github_repository}"
+    headers = {
+        "Content-Disposition": f'attachment; filename="{document.git_path}"',
+        "X-Content-SHA256": version.content_sha256,
+    }
+    return StreamingResponse(
+        github.stream_file(repository, document.git_path, commit_sha),
+        media_type="application/octet-stream",
+        headers=headers,
+    )
+
+
+@router.post(
+    "/documentos/{document_id}/versoes/{number}/restaurar",
+    response_model=VersionRead,
+    response_model_by_alias=True,
+    status_code=status.HTTP_201_CREATED,
+)
+async def post_restore_version(
+    document_id: UUID,
+    number: int,
+    response: Response,
+    idempotency_key: Annotated[
+        str,
+        Header(alias="Idempotency-Key", min_length=1, max_length=100),
+    ],
+    identity: Annotated[Identity, Depends(get_current_identity)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    github: Annotated[GitHubGateway, Depends(get_github_gateway)],
+) -> VersionRead:
+    version = await restore_version(
+        document_id,
+        number,
         idempotency_key,
         identity,
         session,
