@@ -143,16 +143,21 @@ class GitHubClient:
     def _build_app_jwt(self) -> str:
         if self._app_jwt_override is not None:
             return self._app_jwt_override
+        if not self._private_key.strip():
+            raise GitHubConfigurationError
         now = datetime.now(UTC)
-        return jwt.encode(
-            {
-                "iat": now,
-                "exp": now + timedelta(minutes=10),
-                "iss": self._app_id,
-            },
-            self._private_key,
-            algorithm="RS256",
-        )
+        try:
+            return jwt.encode(
+                {
+                    "iat": now,
+                    "exp": now + timedelta(minutes=10),
+                    "iss": self._app_id,
+                },
+                self._private_key,
+                algorithm="RS256",
+            )
+        except jwt.InvalidKeyError as exc:
+            raise GitHubConfigurationError from exc
 
     async def _get_installation_token(self) -> str:
         now = datetime.now(UTC)

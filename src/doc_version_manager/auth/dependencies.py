@@ -2,7 +2,8 @@ from typing import Annotated
 from uuid import UUID
 
 import jwt
-from fastapi import Depends, Header
+from fastapi import Depends
+from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,30 +15,42 @@ from doc_version_manager.config import Settings, get_settings
 from doc_version_manager.database import get_session
 from doc_version_manager.errors import AppError
 
+bearer_scheme = HTTPBearer(
+    auto_error=False,
+    scheme_name="BearerAuth",
+    description="Cole o access_token retornado por POST /auth/token (sem o prefixo Bearer).",
+)
+api_key_header = APIKeyHeader(
+    name="X-Api-Key",
+    auto_error=False,
+    scheme_name="ApiKeyAuth",
+    description="Chave de credencial de serviço ativa.",
+)
+
 
 async def get_current_identity(
     session: Annotated[AsyncSession, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
-    authorization: Annotated[str | None, Header()] = None,
-    x_api_key: Annotated[str | None, Header()] = None,
+    bearer: Annotated[
+        HTTPAuthorizationCredentials | None,
+        Depends(bearer_scheme),
+    ] = None,
+    api_key: Annotated[str | None, Depends(api_key_header)] = None,
 ) -> Identity:
-    if authorization is not None and x_api_key is not None:
+    if bearer is not None and api_key is not None:
         raise AppError(401, "ambiguous_credentials", "Credenciais ambíguas")
-    if authorization is not None:
-        return await _authenticate_user(authorization, session, settings)
-    if x_api_key is not None:
-        return await _authenticate_service(x_api_key, session)
+    if bearer is not None:
+        return await _authenticate_user(bearer.credentials, session, settings)
+    if api_key is not None:
+        return await _authenticate_service(api_key, session)
     raise AppError(401, "invalid_credentials", "Credenciais inválidas")
 
 
 async def _authenticate_user(
-    authorization: str,
+    token: str,
     session: AsyncSession,
     settings: Settings,
 ) -> Identity:
-    scheme, separator, token = authorization.partition(" ")
-    if scheme.lower() != "bearer" or not separator or not token:
-        raise AppError(401, "invalid_credentials", "Credenciais inválidas")
     try:
         payload = jwt.decode(
             token,

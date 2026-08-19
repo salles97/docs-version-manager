@@ -400,3 +400,31 @@ async def test_timeout_and_disconnect_have_uncertain_result(
 
     with pytest.raises(GitHubUncertainError):
         await client.create_private_repository("condo-a")
+
+
+async def test_missing_private_key_raises_configuration_error() -> None:
+    client = GitHubClient(
+        Settings(
+            github_org="acme",
+            github_app_id="123",
+            github_installation_id="9",
+            github_private_key="",
+        )
+    )
+
+    with pytest.raises(GitHubConfigurationError):
+        await client.create_private_repository("condo-a")
+
+
+async def test_invalid_private_key_raises_configuration_error() -> None:
+    client = GitHubClient(
+        Settings(
+            github_org="acme",
+            github_app_id="123",
+            github_installation_id="9",
+            github_private_key="not-a-valid-pem-key",
+        )
+    )
+
+    with pytest.raises(GitHubConfigurationError):
+        await client.create_private_repository("condo-a")

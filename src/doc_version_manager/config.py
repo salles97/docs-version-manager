@@ -1,7 +1,20 @@
 from functools import lru_cache
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def normalize_github_private_key(value: object) -> str:
+    if isinstance(value, SecretStr):
+        raw = value.get_secret_value()
+    elif value is None:
+        raw = ""
+    else:
+        raw = str(value)
+    normalized = raw.strip().strip('"').strip("'")
+    if "\\n" in normalized:
+        normalized = normalized.replace("\\n", "\n")
+    return normalized
 
 
 class Settings(BaseSettings):
@@ -16,6 +29,11 @@ class Settings(BaseSettings):
     github_private_key: SecretStr = SecretStr("")
     max_upload_bytes: int = 10 * 1024 * 1024
     allowed_extensions: str = "ifc,json,pdf,txt"
+
+    @field_validator("github_private_key", mode="before")
+    @classmethod
+    def normalize_private_key(cls, value: object) -> SecretStr:
+        return SecretStr(normalize_github_private_key(value))
 
 
 @lru_cache
