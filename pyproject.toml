@@ -1,0 +1,45 @@
+[project]
+name = "doc-version-manager"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  "alembic",
+  "fastapi",
+  "httpx",
+  "psycopg[binary,pool]",
+  "pwdlib[argon2]",
+  "pydantic-settings",
+  "pyjwt[crypto]",
+  "python-multipart",
+  "sqlalchemy[asyncio]",
+  "uvicorn[standard]",
+]
+
+[dependency-groups]
+dev = [
+  "mypy",
+  "pytest",
+  "pytest-asyncio",
+  "respx",
+  "ruff",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/doc_version_manager"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["doc_version_manager"]
