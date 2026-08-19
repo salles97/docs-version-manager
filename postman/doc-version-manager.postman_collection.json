@@ -1,0 +1,745 @@
+{
+  "info": {
+    "_postman_id": "a1b2c3d4-e5f6-7890-abcd-doc001234567",
+    "name": "doc-version-manager",
+    "description": "Collection para validar a API doc-version-manager.\n\nAutenticação padrão: Bearer token (variável `accessToken`).\nAlternativa: header `X-Api-Key` com variável `apiKey` (credencial de serviço).\n\nRotas mapeadas a partir de src/doc_version_manager (auth, condominiums, documents).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "apiKey",
+      "value": ""
+    },
+    {
+      "key": "condominioId",
+      "value": ""
+    },
+    {
+      "key": "pacoteId",
+      "value": ""
+    },
+    {
+      "key": "documentoId",
+      "value": ""
+    },
+    {
+      "key": "versaoNumero",
+      "value": "1"
+    },
+    {
+      "key": "principalId",
+      "value": ""
+    },
+    {
+      "key": "newUserId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Verifica se a aplicação está respondendo."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Status ok', function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('ok');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Readiness Check",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ready",
+              "host": ["{{baseUrl}}"],
+              "path": ["ready"]
+            },
+            "description": "Verifica conectividade com o banco de dados."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Status ready', function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('ready');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Login (POST /auth/token)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/token",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "token"]
+            },
+            "description": "Autentica usuário e retorna JWT bearer token."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Login bem-sucedido', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('accessToken', json.access_token);",
+                  "",
+                  "const payload = JSON.parse(atob(json.access_token.split('.')[1]));",
+                  "pm.collectionVariables.set('principalId', payload.sub);",
+                  "",
+                  "pm.test('Token salvo em accessToken', function () {",
+                  "    pm.expect(pm.collectionVariables.get('accessToken')).to.be.a('string').and.not.empty;",
+                  "});",
+                  "",
+                  "pm.test('Token type bearer', function () {",
+                  "    pm.expect(json.token_type).to.eql('bearer');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Criar Usuário (POST /auth/users)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"usuario@example.com\",\n  \"password\": \"senha-segura-123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/users",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "users"]
+            },
+            "description": "Cria usuário não-admin. Requer token de usuário administrador."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Usuário criado', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('newUserId', json.id);",
+                  "",
+                  "pm.test('Usuário não é admin', function () {",
+                  "    pm.expect(json.is_admin).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Condomínios",
+      "item": [
+        {
+          "name": "Criar Condomínio (POST /condominios)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Condomínio Exemplo {{$timestamp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/condominios",
+              "host": ["{{baseUrl}}"],
+              "path": ["condominios"]
+            },
+            "description": "Cria condomínio e repositório GitHub. Requer admin. Concede acesso automaticamente ao criador."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Condomínio criado', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('condominioId', json.id);",
+                  "",
+                  "pm.test('condominioId salvo', function () {",
+                  "    pm.expect(pm.collectionVariables.get('condominioId')).to.eql(json.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar Condomínios (GET /condominios)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/condominios",
+              "host": ["{{baseUrl}}"],
+              "path": ["condominios"]
+            },
+            "description": "Lista condomínios aos quais o principal autenticado tem acesso."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Listagem OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Resposta é array', function () {",
+                  "    pm.expect(pm.response.json()).to.be.an('array');",
+                  "});",
+                  "",
+                  "const items = pm.response.json();",
+                  "if (items.length > 0 && !pm.collectionVariables.get('condominioId')) {",
+                  "    pm.collectionVariables.set('condominioId', items[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Conceder Acesso (POST /condominios/{id}/acessos)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"principalType\": \"USER\",\n  \"principalId\": \"{{newUserId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/condominios/{{condominioId}}/acessos",
+              "host": ["{{baseUrl}}"],
+              "path": ["condominios", "{{condominioId}}", "acessos"]
+            },
+            "description": "Concede acesso a um usuário ou serviço. Requer admin. Use `newUserId` (de Criar Usuário) ou `principalId`."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('newUserId')) {",
+                  "    pm.collectionVariables.set('newUserId', pm.collectionVariables.get('principalId'));",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Acesso concedido', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test('condominiumId correto', function () {",
+                  "    pm.expect(pm.response.json().condominiumId).to.eql(pm.collectionVariables.get('condominioId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Pacotes e Documentos",
+      "item": [
+        {
+          "name": "Criar Pacote (POST /condominios/{id}/pacotes)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"pacote-exemplo\",\n  \"descricao\": \"Pacote de teste via Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/condominios/{{condominioId}}/pacotes",
+              "host": ["{{baseUrl}}"],
+              "path": ["condominios", "{{condominioId}}", "pacotes"]
+            },
+            "description": "Cria pacote de documentos no condomínio."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pacote criado', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('pacoteId', json.id);",
+                  "",
+                  "pm.test('pacoteId salvo', function () {",
+                  "    pm.expect(pm.collectionVariables.get('pacoteId')).to.eql(json.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar Pacotes (GET /condominios/{id}/pacotes)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/condominios/{{condominioId}}/pacotes",
+              "host": ["{{baseUrl}}"],
+              "path": ["condominios", "{{condominioId}}", "pacotes"]
+            },
+            "description": "Lista pacotes do condomínio."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Listagem OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const items = pm.response.json();",
+                  "if (items.length > 0 && !pm.collectionVariables.get('pacoteId')) {",
+                  "    pm.collectionVariables.set('pacoteId', items[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Criar Documento (POST /pacotes/{id}/documentos)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"doc-exemplo\",\n  \"nome\": \"Documento de Teste\",\n  \"extensao\": \"txt\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/pacotes/{{pacoteId}}/documentos",
+              "host": ["{{baseUrl}}"],
+              "path": ["pacotes", "{{pacoteId}}", "documentos"]
+            },
+            "description": "Registra metadados do documento. Extensões permitidas: ifc, json, pdf, txt (configurável via ALLOWED_EXTENSIONS)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Documento criado', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('documentoId', json.id);",
+                  "",
+                  "pm.test('documentoId salvo', function () {",
+                  "    pm.expect(pm.collectionVariables.get('documentoId')).to.eql(json.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar Documentos (GET /pacotes/{id}/documentos)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/pacotes/{{pacoteId}}/documentos",
+              "host": ["{{baseUrl}}"],
+              "path": ["pacotes", "{{pacoteId}}", "documentos"]
+            },
+            "description": "Lista documentos do pacote."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Listagem OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const items = pm.response.json();",
+                  "if (items.length > 0 && !pm.collectionVariables.get('documentoId')) {",
+                  "    pm.collectionVariables.set('documentoId', items[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Versões",
+      "item": [
+        {
+          "name": "Publicar Versão (POST /documentos/{id}/versoes)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "description": "Arquivo a publicar (selecione um .txt ou outra extensão permitida)",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "sourceRevision",
+                  "value": "rev-postman-001",
+                  "description": "Identificador da revisão de origem",
+                  "type": "text"
+                },
+                {
+                  "key": "idempotencyKey",
+                  "value": "{{$guid}}",
+                  "description": "Chave de idempotência (única por upload)",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/documentos/{{documentoId}}/versoes",
+              "host": ["{{baseUrl}}"],
+              "path": ["documentos", "{{documentoId}}", "versoes"]
+            },
+            "description": "Publica nova versão via multipart/form-data. Campos: file, sourceRevision, idempotencyKey."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Versão publicada ou idempotente', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "});",
+                  "",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('versaoNumero', String(json.numero));",
+                  "",
+                  "pm.test('versaoNumero salvo', function () {",
+                  "    pm.expect(pm.collectionVariables.get('versaoNumero')).to.eql(String(json.numero));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar Versões (GET /documentos/{id}/versoes)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/documentos/{{documentoId}}/versoes?limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["documentos", "{{documentoId}}", "versoes"],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "Máximo de itens (1-100)"
+                },
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "description": "Número da versão para paginação",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Lista versões do documento com paginação opcional."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Listagem OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const items = pm.response.json();",
+                  "if (items.length > 0) {",
+                  "    pm.collectionVariables.set('versaoNumero', String(items[0].numero));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Detalhe da Versão (GET /documentos/{id}/versoes/{numero})",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/documentos/{{documentoId}}/versoes/{{versaoNumero}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["documentos", "{{documentoId}}", "versoes", "{{versaoNumero}}"]
+            },
+            "description": "Retorna metadados de uma versão específica."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Detalhe OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Número corresponde', function () {",
+                  "    pm.expect(pm.response.json().numero).to.eql(Number(pm.collectionVariables.get('versaoNumero')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Download da Versão (GET /documentos/{id}/versoes/{numero}/download)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/documentos/{{documentoId}}/versoes/{{versaoNumero}}/download",
+              "host": ["{{baseUrl}}"],
+              "path": ["documentos", "{{documentoId}}", "versoes", "{{versaoNumero}}", "download"]
+            },
+            "description": "Baixa o conteúdo binário da versão (stream do GitHub)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Download OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Content-Disposition presente', function () {",
+                  "    pm.response.to.have.header('Content-Disposition');",
+                  "});",
+                  "",
+                  "pm.test('X-Content-SHA256 presente', function () {",
+                  "    pm.response.to.have.header('X-Content-SHA256');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Restaurar Versão (POST /documentos/{id}/versoes/{numero}/restaurar)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "Chave de idempotência (header obrigatório)"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/documentos/{{documentoId}}/versoes/{{versaoNumero}}/restaurar",
+              "host": ["{{baseUrl}}"],
+              "path": ["documentos", "{{documentoId}}", "versoes", "{{versaoNumero}}", "restaurar"]
+            },
+            "description": "Restaura uma versão anterior como nova versão corrente."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Restauração OK ou idempotente', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "});",
+                  "",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('versaoNumero', String(json.numero));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
