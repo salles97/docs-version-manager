@@ -319,8 +319,9 @@ async def download_version(
         "Content-Disposition": f'attachment; filename="{document.git_path}"',
         "X-Content-SHA256": version.content_sha256,
     }
+    body = await github.stream_file(repository, document.git_path, commit_sha)
     return StreamingResponse(
-        github.stream_file(repository, document.git_path, commit_sha),
+        body,
         media_type="application/octet-stream",
         headers=headers,
     )

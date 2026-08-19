@@ -45,7 +45,7 @@ class GitHubGateway(Protocol):
     async def get_file(self, repository: str, path: str, ref: str) -> bytes:
         raise NotImplementedError
 
-    def stream_file(
+    async def stream_file(
         self,
         repository: str,
         path: str,

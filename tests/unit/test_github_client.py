@@ -239,14 +239,12 @@ async def test_stream_file_yields_raw_chunks_at_ref() -> None:
     ).mock(return_value=httpx.Response(200, stream=ChunkStream()))
     client = GitHubClient.for_test("acme", "9", "app-jwt")
 
-    chunks = [
-        chunk
-        async for chunk in client.stream_file(
-            "acme/repo",
-            "docs/a.txt",
-            "commit-sha",
-        )
-    ]
+    body = await client.stream_file(
+        "acme/repo",
+        "docs/a.txt",
+        "commit-sha",
+    )
+    chunks = [chunk async for chunk in body]
 
     assert chunks == [b"first", b"-second"]
     assert download.calls.last.request.headers["Accept"] == (

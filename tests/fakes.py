@@ -94,13 +94,15 @@ class FakeGitHub:
             raise GitHubNotFoundError()
         return content
 
-    def stream_file(
+    async def stream_file(
         self,
         repository: str,
         path: str,
         ref: str,
     ) -> AsyncIterator[bytes]:
+        content = await self.get_file(repository, path, ref)
+
         async def iterator() -> AsyncIterator[bytes]:
-            yield await self.get_file(repository, path, ref)
+            yield content
 
         return iterator()

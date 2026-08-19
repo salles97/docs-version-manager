@@ -122,21 +122,37 @@ class GitHubClient:
     ) -> AsyncIterator[bytes]:
         token = await self._get_installation_token()
         headers = self._headers(token, accept=RAW_ACCEPT)
+        client = httpx.AsyncClient(base_url=self._api_url)
         try:
-            async with (
-                httpx.AsyncClient(base_url=self._api_url) as client,
-                client.stream(
-                    "GET",
-                    f"/repos/{repository}/contents/{path}",
-                    params={"ref": ref},
-                    headers=headers,
-                ) as response,
-            ):
-                self._raise_for_status(response)
+            request = client.build_request(
+                "GET",
+                f"/repos/{repository}/contents/{path}",
+                params={"ref": ref},
+                headers=headers,
+            )
+            response = await client.send(request, stream=True)
+        except httpx.RequestError as exc:
+            await client.aclose()
+            raise GitHubUncertainError from exc
+
+        try:
+            self._raise_for_status(response)
+        except Exception:
+            await response.aclose()
+            await client.aclose()
+            raise
+
+        async def chunks() -> AsyncIterator[bytes]:
+            try:
                 async for chunk in response.aiter_bytes():
                     yield chunk
-        except httpx.RequestError as exc:
-            raise GitHubUncertainError from exc
+            except httpx.RequestError as exc:
+                raise GitHubUncertainError from exc
+            finally:
+                await response.aclose()
+                await client.aclose()
+
+        return chunks()
 
     async def create_tag(
         self,

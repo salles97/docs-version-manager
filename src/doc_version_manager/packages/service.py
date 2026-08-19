@@ -260,9 +260,5 @@ async def stream_file_version(
     package, name = _package_and_filename(package_code, filename)
     meta = await get_file_version(github, settings, package, name, versao)
     path = build_git_path(package, name)
-    content = await github.get_file(_repository(settings), path, meta.tag)
-
-    async def iterator() -> AsyncIterator[bytes]:
-        yield content
-
-    return name, iterator()
+    body = await github.stream_file(_repository(settings), path, meta.tag)
+    return name, body
