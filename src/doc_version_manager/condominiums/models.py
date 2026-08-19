@@ -18,9 +18,12 @@ class Condominium(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(255), unique=True)
-    github_owner: Mapped[str] = mapped_column(String(100))
-    github_repository: Mapped[str] = mapped_column(String(100), unique=True)
-    status: Mapped[str] = mapped_column(String(30), default="ACTIVE")
+    github_owner: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    github_repository: Mapped[str | None] = mapped_column(
+        String(100), unique=True, nullable=True
+    )
+    status: Mapped[str] = mapped_column(String(30), default="PENDING")
+    failure_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 import pytest
 from httpx import ASGITransport, AsyncClient
 from pwdlib import PasswordHash
-from sqlalchemy import delete
+from sqlalchemy import delete, func, select
 
 from doc_version_manager.auth.models import User
 from doc_version_manager.condominiums.models import AccessGrant, Condominium
@@ -109,6 +109,23 @@ async def test_duplicate_package_code_returns_conflict(
     assert duplicate.status_code == 409
 
 
+async def test_invalid_package_code_is_rejected_before_persistence(
+    authorized_api: tuple[AsyncClient, str, str],
+) -> None:
+    client, token, condominium_id = authorized_api
+
+    response = await client.post(
+        f"/condominios/{condominium_id}/pacotes",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"codigo": "../segredo", "descricao": "Inválido"},
+    )
+
+    assert response.status_code == 422
+    async with SessionFactory() as session:
+        count = await session.scalar(select(func.count()).select_from(Package))
+    assert count == 0
+
+
 async def test_missing_condominium_access_is_forbidden(
     authorized_api: tuple[AsyncClient, str, str],
 ) -> None:
@@ -204,3 +221,70 @@ async def test_duplicate_document_code_returns_conflict(
 
     assert first.status_code == 201
     assert duplicate.status_code == 409
+
+
+async def test_same_git_path_in_different_condominiums_is_allowed(
+    authorized_api: tuple[AsyncClient, str, str],
+) -> None:
+    client, token, first_condominium_id = authorized_api
+    headers = {"Authorization": f"Bearer {token}"}
+    second_condominium = await client.post(
+        "/condominios",
+        headers=headers,
+        json={"nome": "Residencial Dois"},
+    )
+    assert second_condominium.status_code == 201
+
+    document_responses = []
+    for condominium_id in (
+        first_condominium_id,
+        second_condominium.json()["id"],
+    ):
+        package = await client.post(
+            f"/condominios/{condominium_id}/pacotes",
+            headers=headers,
+            json={"codigo": "PACOTE-001", "descricao": "Modelo"},
+        )
+        document_responses.append(
+            await client.post(
+                f"/pacotes/{package.json()['id']}/documentos",
+                headers=headers,
+                json={
+                    "codigo": "MODELO",
+                    "nome": "Modelo",
+                    "extensao": "ifc",
+                },
+            )
+        )
+
+    assert [response.status_code for response in document_responses] == [201, 201]
+    assert {
+        response.json()["gitPath"] for response in document_responses
+    } == {"PACOTE-001--MODELO.ifc"}
+
+
+async def test_duplicate_git_path_in_same_condominium_returns_conflict(
+    authorized_api: tuple[AsyncClient, str, str],
+) -> None:
+    client, token, condominium_id = authorized_api
+    headers = {"Authorization": f"Bearer {token}"}
+    packages = [
+        await client.post(
+            f"/condominios/{condominium_id}/pacotes",
+            headers=headers,
+            json={"codigo": code, "descricao": "Modelo"},
+        )
+        for code in ("Pacote 001", "PACOTE-001")
+    ]
+
+    responses = [
+        await client.post(
+            f"/pacotes/{package.json()['id']}/documentos",
+            headers=headers,
+            json={"codigo": "MODELO", "nome": "Modelo", "extensao": "ifc"},
+        )
+        for package in packages
+    ]
+
+    assert responses[0].status_code == 201
+    assert responses[1].status_code == 409

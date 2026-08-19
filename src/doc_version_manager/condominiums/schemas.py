@@ -14,8 +14,8 @@ class CondominiumResponse(BaseModel):
 
     id: UUID
     name: str = Field(alias="nome")
-    github_owner: str = Field(alias="githubOwner")
-    github_repository: str = Field(alias="githubRepository")
+    github_owner: str | None = Field(alias="githubOwner")
+    github_repository: str | None = Field(alias="githubRepository")
     status: str
 
 

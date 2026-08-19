@@ -19,6 +19,12 @@ from doc_version_manager.condominiums.models import (
 from doc_version_manager.config import Settings, get_settings
 from doc_version_manager.errors import AppError
 from doc_version_manager.github.client import GitHubClient
+from doc_version_manager.github.errors import (
+    GitHubConfigurationError,
+    GitHubConflictError,
+    GitHubNotFoundError,
+    GitHubRequestRejectedError,
+)
 from doc_version_manager.github.protocol import GitHubGateway
 
 
@@ -45,6 +51,27 @@ async def require_admin(identity: Identity, session: AsyncSession) -> User:
     return user
 
 
+async def _mark_condominium_failed(
+    condominium_id: UUID,
+    reason: str,
+    session: AsyncSession,
+) -> None:
+    condominium = await session.get(Condominium, condominium_id)
+    if condominium is None:
+        raise AppError(409, "conflict", "Condomínio não pôde ser atualizado")
+    condominium.status = "FAILED"
+    condominium.failure_reason = reason
+    try:
+        await session.commit()
+    except IntegrityError:
+        await session.rollback()
+        raise AppError(
+            409,
+            "conflict",
+            "Condomínio não pôde ser atualizado",
+        ) from None
+
+
 async def create_condominium(
     name: str,
     identity: Identity,
@@ -64,20 +91,45 @@ async def create_condominium(
     if duplicate is not None:
         raise AppError(409, "conflict", "Condomínio já existe")
 
-    repository = await gateway.create_private_repository(slug)
-    owner, separator, repository_name = repository.full_name.partition("/")
-    if not separator or not owner or not repository_name:
-        raise AppError(502, "upstream_error", "Falha no serviço externo")
-
     condominium = Condominium(
         name=name,
-        github_owner=owner,
-        github_repository=repository.name,
-        status="ACTIVE",
+        github_owner=None,
+        github_repository=None,
+        status="PENDING",
+        failure_reason=None,
         created_at=datetime.now(UTC),
     )
     session.add(condominium)
-    await session.flush()
+    try:
+        await session.commit()
+    except IntegrityError:
+        await session.rollback()
+        raise AppError(409, "conflict", "Condomínio já existe") from None
+    condominium_id = condominium.id
+
+    try:
+        repository = await gateway.create_private_repository(slug)
+    except (
+        GitHubConfigurationError,
+        GitHubConflictError,
+        GitHubNotFoundError,
+        GitHubRequestRejectedError,
+    ) as exc:
+        await _mark_condominium_failed(condominium_id, exc.message, session)
+        raise
+
+    owner, separator, repository_name = repository.full_name.partition("/")
+    if not separator or not owner or not repository_name:
+        await _mark_condominium_failed(
+            condominium_id,
+            "Resposta inválida do GitHub",
+            session,
+        )
+        raise AppError(502, "upstream_error", "Falha no serviço externo")
+
+    condominium.github_owner = owner
+    condominium.github_repository = repository.name
+    condominium.status = "ACTIVE"
     session.add(
         AccessGrant(
             principal_type=identity.kind,
@@ -89,6 +141,11 @@ async def create_condominium(
         await session.commit()
     except IntegrityError:
         await session.rollback()
+        await _mark_condominium_failed(
+            condominium_id,
+            "Conflito ao ativar condomínio",
+            session,
+        )
         raise AppError(409, "conflict", "Condomínio já existe") from None
     await session.refresh(condominium)
     return condominium

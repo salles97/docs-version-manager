@@ -36,16 +36,26 @@ class Package(Base):
 
 class Document(Base):
     __tablename__ = "documents"
-    __table_args__ = (UniqueConstraint("package_id", "code"),)
+    __table_args__ = (
+        UniqueConstraint("package_id", "code"),
+        UniqueConstraint(
+            "condominium_id",
+            "git_path",
+            name="uq_documents_condominium_git_path",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    condominium_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("condominiums.id", ondelete="CASCADE")
+    )
     package_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("packages.id", ondelete="CASCADE")
     )
     code: Mapped[str] = mapped_column(String(100))
     name: Mapped[str] = mapped_column(String(255))
     extension: Mapped[str] = mapped_column(String(20))
-    git_path: Mapped[str] = mapped_column(String(300), unique=True)
+    git_path: Mapped[str] = mapped_column(String(300))
     current_version_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("document_versions.id", use_alter=True),
         nullable=True,

@@ -3,7 +3,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,7 +16,7 @@ from doc_version_manager.condominiums.models import Condominium
 from doc_version_manager.config import Settings, get_settings
 from doc_version_manager.database import get_session
 from doc_version_manager.documents.models import Document, Package
-from doc_version_manager.documents.naming import build_git_path
+from doc_version_manager.documents.naming import build_git_path, validate_code
 from doc_version_manager.documents.schemas import (
     CreateDocumentRequest,
     CreatePackageRequest,
@@ -55,6 +55,10 @@ async def create_package(
     if await session.get(Condominium, condominium_id) is None:
         raise AppError(404, "not_found", "Condomínio não encontrado")
     await require_condominium_access(condominium_id, identity, session)
+    try:
+        validate_code(body.code)
+    except ValueError as exc:
+        raise AppError(422, "validation_error", str(exc)) from None
     duplicate = await session.scalar(
         select(Package.id).where(
             Package.condominium_id == condominium_id,
@@ -132,7 +136,10 @@ async def create_document(
         select(Document.id).where(
             or_(
                 (Document.package_id == package_id) & (Document.code == body.code),
-                Document.git_path == git_path,
+                and_(
+                    Document.condominium_id == package.condominium_id,
+                    Document.git_path == git_path,
+                ),
             )
         )
     )
@@ -140,6 +147,7 @@ async def create_document(
         raise AppError(409, "conflict", "Documento já existe")
 
     document = Document(
+        condominium_id=package.condominium_id,
         package_id=package_id,
         code=body.code,
         name=body.name,

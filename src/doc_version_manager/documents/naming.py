@@ -3,9 +3,13 @@ import re
 SAFE_CODE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _-]{0,99}$")
 
 
-def _normalize_code(value: str) -> str:
+def validate_code(value: str) -> None:
     if not SAFE_CODE.fullmatch(value):
         raise ValueError("Código inválido")
+
+
+def _normalize_code(value: str) -> str:
+    validate_code(value)
     return re.sub(r"[ _]+", "-", value.strip()).upper()
 
 

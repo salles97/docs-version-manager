@@ -4,14 +4,17 @@ from datetime import UTC, datetime
 import pytest
 from httpx import ASGITransport, AsyncClient
 from pwdlib import PasswordHash
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 
 from doc_version_manager.auth.models import ServiceCredential, User
 from doc_version_manager.auth.service import hash_api_key
 from doc_version_manager.condominiums.models import AccessGrant, Condominium
 from doc_version_manager.condominiums.service import get_github_gateway
 from doc_version_manager.database import SessionFactory
-from doc_version_manager.github.errors import GitHubUncertainError
+from doc_version_manager.github.errors import (
+    GitHubRequestRejectedError,
+    GitHubUncertainError,
+)
 from doc_version_manager.github.models import Repository
 from doc_version_manager.main import create_app
 
@@ -22,12 +25,17 @@ class FakeGitHubGateway:
     def __init__(self) -> None:
         self.created_names: list[str] = []
         self.error: Exception | None = None
+        self.returned_name: str | None = None
 
     async def create_private_repository(self, name: str) -> Repository:
         self.created_names.append(name)
         if self.error is not None:
             raise self.error
-        return Repository(name=name, full_name=f"example-org/{name}")
+        returned_name = self.returned_name or name
+        return Repository(
+            name=returned_name,
+            full_name=f"example-org/{returned_name}",
+        )
 
 
 @pytest.fixture(autouse=True)
@@ -125,7 +133,7 @@ async def test_non_admin_cannot_create_condominium(
     assert gateway.created_names == []
 
 
-async def test_github_failure_does_not_persist_condominium(
+async def test_uncertain_github_failure_keeps_pending_condominium(
     api: tuple[AsyncClient, FakeGitHubGateway],
 ) -> None:
     client, gateway = api
@@ -144,8 +152,39 @@ async def test_github_failure_does_not_persist_condominium(
 
     assert response.status_code == 503
     async with SessionFactory() as session:
-        count = await session.scalar(select(func.count()).select_from(Condominium))
-    assert count == 0
+        condominium = await session.scalar(
+            select(Condominium).where(Condominium.name == "Residencial")
+        )
+    assert condominium is not None
+    assert condominium.status == "PENDING"
+    assert condominium.failure_reason is None
+
+
+async def test_confirmed_github_failure_marks_condominium_failed(
+    api: tuple[AsyncClient, FakeGitHubGateway],
+) -> None:
+    client, gateway = api
+    _, token = await create_user_and_token(
+        client,
+        email="admin@example.com",
+        is_admin=True,
+    )
+    gateway.error = GitHubRequestRejectedError()
+
+    response = await client.post(
+        "/condominios",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"nome": "Residencial"},
+    )
+
+    assert response.status_code == 502
+    async with SessionFactory() as session:
+        condominium = await session.scalar(
+            select(Condominium).where(Condominium.name == "Residencial")
+        )
+    assert condominium is not None
+    assert condominium.status == "FAILED"
+    assert condominium.failure_reason == "GitHub rejeitou a operação"
 
 
 async def test_duplicate_condominium_returns_conflict_without_second_repository(
@@ -169,6 +208,41 @@ async def test_duplicate_condominium_returns_conflict_without_second_repository(
     assert first.status_code == 201
     assert duplicate.status_code == 409
     assert gateway.created_names == ["residencial"]
+
+
+async def test_repository_conflict_after_github_create_marks_failed(
+    api: tuple[AsyncClient, FakeGitHubGateway],
+) -> None:
+    client, gateway = api
+    _, token = await create_user_and_token(
+        client,
+        email="admin@example.com",
+        is_admin=True,
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+    first = await client.post(
+        "/condominios",
+        headers=headers,
+        json={"nome": "Primeiro"},
+    )
+    assert first.status_code == 201
+    gateway.returned_name = "primeiro"
+
+    response = await client.post(
+        "/condominios",
+        headers=headers,
+        json={"nome": "Segundo"},
+    )
+
+    assert response.status_code == 409
+    assert gateway.created_names == ["primeiro", "segundo"]
+    async with SessionFactory() as session:
+        condominium = await session.scalar(
+            select(Condominium).where(Condominium.name == "Segundo")
+        )
+    assert condominium is not None
+    assert condominium.status == "FAILED"
+    assert condominium.failure_reason == "Conflito ao ativar condomínio"
 
 
 async def test_listing_returns_only_granted_condominiums(
