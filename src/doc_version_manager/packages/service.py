@@ -1,4 +1,6 @@
 import asyncio
+import re
+from collections.abc import AsyncIterator
 
 from fastapi import UploadFile
 
@@ -8,6 +10,7 @@ from doc_version_manager.github.errors import (
     GitHubConflictError,
     GitHubRequestRejectedError,
 )
+from doc_version_manager.github.models import GitHubTag
 from doc_version_manager.github.protocol import GitHubGateway
 from doc_version_manager.packages.naming import (
     build_git_path,
@@ -19,7 +22,12 @@ from doc_version_manager.packages.naming import (
     validate_author,
     validate_filename,
 )
-from doc_version_manager.packages.schemas import FileRead, PackageRead, PublishedFile
+from doc_version_manager.packages.schemas import (
+    FileRead,
+    PackageRead,
+    PublishedFile,
+    VersionRead,
+)
 
 PUBLISH_LOCK = asyncio.Lock()
 UPLOAD_CHUNK_BYTES = 64 * 1024
@@ -171,3 +179,85 @@ async def list_files(
         FileRead(nome=entry.name, caminho=entry.path, tamanho=entry.size)
         for entry in files
     ]
+
+
+VERSION_LABEL = re.compile(r"^v[0-9]+$")
+
+
+def _package_and_filename(package_code: str, filename: str) -> tuple[str, str]:
+    try:
+        return normalize_package_code(package_code), validate_filename(filename)
+    except ValueError as exc:
+        raise AppError(422, "validation_error", str(exc)) from None
+
+
+def _require_version_label(versao: str) -> str:
+    if not VERSION_LABEL.fullmatch(versao):
+        raise AppError(422, "validation_error", "Versão inválida")
+    return versao
+
+
+def _version_read(tag: GitHubTag) -> VersionRead:
+    return VersionRead(
+        versao=tag.name.rsplit("/", 1)[-1],
+        commitSha=tag.commit_sha,
+        tag=tag.name,
+    )
+
+
+async def list_versions(
+    github: GitHubGateway,
+    settings: Settings,
+    package_code: str,
+    filename: str,
+) -> list[VersionRead]:
+    package, name = _package_and_filename(package_code, filename)
+    tags = await github.list_matching_tags(
+        _repository(settings),
+        tag_prefix(package, name),
+    )
+    versions = [
+        _version_read(tag) for tag in tags if parse_version_number(tag.name) is not None
+    ]
+    versions.sort(key=lambda item: parse_version_number(item.tag) or 0, reverse=True)
+    return versions
+
+
+async def get_file_version(
+    github: GitHubGateway,
+    settings: Settings,
+    package_code: str,
+    filename: str,
+    versao: str,
+) -> VersionRead:
+    package, name = _package_and_filename(package_code, filename)
+    label = _require_version_label(versao)
+    expected = build_tag_name(package, name, int(label[1:]))
+    tags = await github.list_matching_tags(
+        _repository(settings),
+        tag_prefix(package, name),
+    )
+    matched = next(
+        (
+            tag
+            for tag in tags
+            if tag.name == expected or tag.name.rsplit("/", 1)[-1] == label
+        ),
+        None,
+    )
+    if matched is None:
+        raise AppError(404, "not_found", "Versão não encontrada")
+    return _version_read(matched)
+
+
+async def stream_file_version(
+    github: GitHubGateway,
+    settings: Settings,
+    package_code: str,
+    filename: str,
+    versao: str,
+) -> tuple[str, AsyncIterator[bytes]]:
+    package, name = _package_and_filename(package_code, filename)
+    meta = await get_file_version(github, settings, package, name, versao)
+    path = build_git_path(package, name)
+    return name, github.stream_file(_repository(settings), path, meta.tag)

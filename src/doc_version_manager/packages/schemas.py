@@ -23,3 +23,11 @@ class PublishedFile(BaseModel):
     version: str = Field(alias="versao")
     commit_sha: str = Field(alias="commitSha")
     path: str = Field(alias="caminho")
+
+
+class VersionRead(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    version: str = Field(alias="versao")
+    commit_sha: str = Field(alias="commitSha")
+    tag: str
