@@ -14,7 +14,7 @@ from doc_version_manager.github.errors import (
     GitHubRequestRejectedError,
     GitHubUncertainError,
 )
-from doc_version_manager.github.models import CommitResult, Repository
+from doc_version_manager.github.models import CommitResult, GitHubEntry, GitHubTag
 
 JSON_HEADERS = {
     "Accept": "application/vnd.github+json",
@@ -51,14 +51,25 @@ class GitHubClient:
         client._app_jwt_override = app_jwt
         return client
 
-    async def create_private_repository(self, name: str) -> Repository:
+    async def get_repository(self, repository: str) -> None:
+        await self._request("GET", f"/repos/{repository}")
+
+    async def list_directory(
+        self,
+        repository: str,
+        path: str,
+    ) -> list[GitHubEntry]:
         response = await self._request(
-            "POST",
-            f"/orgs/{self._organization}/repos",
-            json={"name": name, "private": True, "auto_init": True},
+            "GET",
+            f"/repos/{repository}/contents/{path}",
+            allow_not_found=True,
         )
-        assert response is not None
-        return Repository.model_validate(response.json())
+        if response is None:
+            return []
+        data = response.json()
+        if isinstance(data, dict):
+            return []
+        return [GitHubEntry.model_validate(item) for item in data]
 
     async def put_file(
         self,
@@ -66,12 +77,18 @@ class GitHubClient:
         path: str,
         content: bytes,
         message: str,
+        *,
+        author_name: str,
+        author_email: str,
     ) -> CommitResult:
         endpoint = f"/repos/{repository}/contents/{path}"
         current = await self._request("GET", endpoint, allow_not_found=True)
+        author = {"name": author_name, "email": author_email}
         payload: dict[str, object] = {
             "message": message,
             "content": base64.b64encode(content).decode("ascii"),
+            "author": author,
+            "committer": author,
         }
         if current is not None:
             current_data = cast(dict[str, Any], current.json())
@@ -121,24 +138,39 @@ class GitHubClient:
         except httpx.RequestError as exc:
             raise GitHubUncertainError from exc
 
-    async def find_commit_by_idempotency(
+    async def create_tag(
         self,
         repository: str,
-        key: str,
-    ) -> str | None:
+        tag: str,
+        commit_sha: str,
+    ) -> None:
+        await self._request(
+            "POST",
+            f"/repos/{repository}/git/refs",
+            json={"ref": f"refs/tags/{tag}", "sha": commit_sha},
+        )
+
+    async def list_matching_tags(
+        self,
+        repository: str,
+        prefix: str,
+    ) -> list[GitHubTag]:
         response = await self._request(
             "GET",
-            f"/repos/{repository}/commits",
-            params={"per_page": "100"},
+            f"/repos/{repository}/git/matching-refs/tags/{prefix}",
         )
         assert response is not None
-        commits = cast(list[dict[str, Any]], response.json())
-        trailer = f"Idempotency-Key: {key}"
-        for item in commits:
-            commit = cast(dict[str, Any], item["commit"])
-            if trailer in str(commit["message"]).splitlines():
-                return str(item["sha"])
-        return None
+        items = cast(list[dict[str, Any]], response.json())
+        tags: list[GitHubTag] = []
+        for item in items:
+            obj = cast(dict[str, Any], item["object"])
+            tags.append(
+                GitHubTag(
+                    name=str(item["ref"]).removeprefix("refs/tags/"),
+                    commit_sha=str(obj["sha"]),
+                )
+            )
+        return tags
 
     def _build_app_jwt(self) -> str:
         if self._app_jwt_override is not None:

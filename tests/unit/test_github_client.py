@@ -19,6 +19,7 @@ from doc_version_manager.github.errors import (
 )
 
 TOKEN_URL = "https://api.github.com/app/installations/9/access_tokens"
+REPO_URL = "https://api.github.com/repos/acme/docs"
 
 
 def token_response(token: str = "installation-token") -> httpx.Response:
@@ -60,20 +61,15 @@ def test_github_error_contracts() -> None:
 @respx.mock
 async def test_exchanges_app_jwt_and_caches_installation_token() -> None:
     token = respx.post(TOKEN_URL).mock(return_value=token_response())
-    create = respx.post("https://api.github.com/orgs/acme/repos").mock(
-        side_effect=[
-            httpx.Response(201, json={"name": "one", "full_name": "acme/one"}),
-            httpx.Response(201, json={"name": "two", "full_name": "acme/two"}),
-        ]
-    )
+    get_repo = respx.get(REPO_URL).mock(return_value=httpx.Response(200, json={}))
     client = GitHubClient.for_test(
         organization="acme",
         installation_id="9",
         app_jwt="app-jwt",
     )
 
-    await client.create_private_repository("one")
-    await client.create_private_repository("two")
+    await client.get_repository("acme/docs")
+    await client.get_repository("acme/docs")
 
     assert token.call_count == 1
     token_request = token.calls.last.request
@@ -82,7 +78,7 @@ async def test_exchanges_app_jwt_and_caches_installation_token() -> None:
     assert token_request.headers["X-GitHub-Api-Version"] == "2022-11-28"
     assert all(
         call.request.headers["Authorization"] == "Bearer installation-token"
-        for call in create.calls
+        for call in get_repo.calls
     )
 
 
@@ -94,16 +90,11 @@ async def test_does_not_cache_token_without_expiration() -> None:
             httpx.Response(201, json={"token": "token-two"}),
         ]
     )
-    respx.post("https://api.github.com/orgs/acme/repos").mock(
-        side_effect=[
-            httpx.Response(201, json={"name": "one", "full_name": "acme/one"}),
-            httpx.Response(201, json={"name": "two", "full_name": "acme/two"}),
-        ]
-    )
+    respx.get(REPO_URL).mock(return_value=httpx.Response(200, json={}))
     client = GitHubClient.for_test("acme", "9", "app-jwt")
 
-    await client.create_private_repository("one")
-    await client.create_private_repository("two")
+    await client.get_repository("acme/docs")
+    await client.get_repository("acme/docs")
 
     assert token.call_count == 2
 
@@ -117,12 +108,7 @@ async def test_builds_ten_minute_rs256_app_jwt() -> None:
         serialization.NoEncryption(),
     ).decode()
     token = respx.post(TOKEN_URL).mock(return_value=token_response())
-    respx.post("https://api.github.com/orgs/acme/repos").mock(
-        return_value=httpx.Response(
-            201,
-            json={"name": "condo-a", "full_name": "acme/condo-a"},
-        )
-    )
+    respx.get(REPO_URL).mock(return_value=httpx.Response(200, json={}))
     client = GitHubClient(
         Settings(
             github_org="acme",
@@ -132,7 +118,7 @@ async def test_builds_ten_minute_rs256_app_jwt() -> None:
         )
     )
 
-    await client.create_private_repository("condo-a")
+    await client.get_repository("acme/docs")
 
     app_jwt = token.calls.last.request.headers["Authorization"].removeprefix(
         "Bearer "
@@ -144,31 +130,6 @@ async def test_builds_ten_minute_rs256_app_jwt() -> None:
         issuer="123",
     )
     assert payload["exp"] - payload["iat"] == 600
-
-
-@respx.mock
-async def test_create_repository_is_private() -> None:
-    respx.post(TOKEN_URL).mock(
-        return_value=httpx.Response(201, json={"token": "installation-token"})
-    )
-    create = respx.post("https://api.github.com/orgs/acme/repos").mock(
-        return_value=httpx.Response(
-            201,
-            json={"name": "condo-a", "full_name": "acme/condo-a"},
-        )
-    )
-    client = GitHubClient.for_test(
-        organization="acme",
-        installation_id="9",
-        app_jwt="app-jwt",
-    )
-
-    repository = await client.create_private_repository("condo-a")
-
-    assert repository.full_name == "acme/condo-a"
-    assert create.calls.last.request.content == (
-        b'{"name":"condo-a","private":true,"auto_init":true}'
-    )
 
 
 @respx.mock
@@ -192,11 +153,15 @@ async def test_put_file_omits_sha_for_new_file() -> None:
         "docs/a.txt",
         b"hello",
         "create document",
+        author_name="Ada",
+        author_email="ada@example.com",
     )
 
     assert lookup.called
     assert put.calls.last.request.content == (
-        b'{"message":"create document","content":"aGVsbG8="}'
+        b'{"message":"create document","content":"aGVsbG8=",'
+        b'"author":{"name":"Ada","email":"ada@example.com"},'
+        b'"committer":{"name":"Ada","email":"ada@example.com"}}'
     )
     assert result.commit_sha == "commit-new"
     assert result.content_sha == "content-new"
@@ -225,10 +190,15 @@ async def test_put_file_includes_sha_for_existing_file() -> None:
         "docs/a.txt",
         b"updated",
         "update document",
+        author_name="Ada",
+        author_email="ada@example.com",
     )
 
     assert put.calls.last.request.content == (
-        b'{"message":"update document","content":"dXBkYXRlZA==","sha":"old-content"}'
+        b'{"message":"update document","content":"dXBkYXRlZA==",'
+        b'"author":{"name":"Ada","email":"ada@example.com"},'
+        b'"committer":{"name":"Ada","email":"ada@example.com"},'
+        b'"sha":"old-content"}'
     )
     assert result.commit_sha == "commit-updated"
 
@@ -285,74 +255,63 @@ async def test_stream_file_yields_raw_chunks_at_ref() -> None:
 
 
 @respx.mock
-async def test_finds_first_commit_with_exact_idempotency_trailer_line() -> None:
+async def test_list_directory_returns_entries_and_empty_on_404() -> None:
     respx.post(TOKEN_URL).mock(return_value=token_response())
-    commits = respx.get(
-        "https://api.github.com/repos/acme/repo/commits",
-        params={"per_page": "100"},
-    ).mock(
+    respx.get("https://api.github.com/repos/acme/docs/contents/").mock(
         return_value=httpx.Response(
             200,
             json=[
-                {
-                    "sha": "partial",
-                    "commit": {
-                        "message": "Update\n\nX-Idempotency-Key: operation-1"
-                    },
-                },
-                {
-                    "sha": "first-exact",
-                    "commit": {
-                        "message": "Update\n\nIdempotency-Key: operation-1"
-                    },
-                },
-                {
-                    "sha": "second-exact",
-                    "commit": {
-                        "message": "Update\nIdempotency-Key: operation-1"
-                    },
-                },
+                {"name": "PAC-001", "path": "PAC-001", "type": "dir", "size": 0},
+                {"name": "README.md", "path": "README.md", "type": "file", "size": 12},
             ],
         )
     )
+    respx.get("https://api.github.com/repos/acme/docs/contents/missing").mock(
+        return_value=httpx.Response(404)
+    )
     client = GitHubClient.for_test("acme", "9", "app-jwt")
 
-    result = await client.find_commit_by_idempotency(
-        "acme/repo",
-        "operation-1",
-    )
-
-    assert result == "first-exact"
-    assert commits.called
+    entries = await client.list_directory("acme/docs", "")
+    assert [item.name for item in entries if item.type == "dir"] == ["PAC-001"]
+    assert await client.list_directory("acme/docs", "missing") == []
 
 
 @respx.mock
-async def test_returns_none_without_exact_idempotency_trailer_line() -> None:
+async def test_create_tag_and_list_matching_tags() -> None:
     respx.post(TOKEN_URL).mock(return_value=token_response())
+    create = respx.post("https://api.github.com/repos/acme/docs/git/refs").mock(
+        return_value=httpx.Response(201, json={})
+    )
     respx.get(
-        "https://api.github.com/repos/acme/repo/commits",
-        params={"per_page": "100"},
+        "https://api.github.com/repos/acme/docs/git/matching-refs/tags/PAC-001/modelo.ifc/"
     ).mock(
         return_value=httpx.Response(
             200,
             json=[
                 {
-                    "sha": "partial",
-                    "commit": {
-                        "message": "Idempotency-Key: operation-10"
-                    },
-                }
+                    "ref": "refs/tags/PAC-001/modelo.ifc/v1",
+                    "object": {"sha": "aaa", "type": "commit"},
+                },
+                {
+                    "ref": "refs/tags/PAC-001/modelo.ifc/v2",
+                    "object": {"sha": "bbb", "type": "commit"},
+                },
             ],
         )
     )
     client = GitHubClient.for_test("acme", "9", "app-jwt")
 
-    result = await client.find_commit_by_idempotency(
-        "acme/repo",
-        "operation-1",
-    )
+    await client.create_tag("acme/docs", "PAC-001/modelo.ifc/v1", "aaa")
+    tags = await client.list_matching_tags("acme/docs", "PAC-001/modelo.ifc/")
 
-    assert result is None
+    assert create.calls.last.request.content == (
+        b'{"ref":"refs/tags/PAC-001/modelo.ifc/v1","sha":"aaa"}'
+    )
+    assert [tag.name for tag in tags] == [
+        "PAC-001/modelo.ifc/v1",
+        "PAC-001/modelo.ifc/v2",
+    ]
+    assert tags[1].commit_sha == "bbb"
 
 
 @pytest.mark.parametrize(
@@ -372,13 +331,11 @@ async def test_classifies_github_http_errors(
     error_type: type[Exception],
 ) -> None:
     respx.post(TOKEN_URL).mock(return_value=token_response())
-    respx.post("https://api.github.com/orgs/acme/repos").mock(
-        return_value=httpx.Response(status_code)
-    )
+    respx.get(REPO_URL).mock(return_value=httpx.Response(status_code))
     client = GitHubClient.for_test("acme", "9", "app-jwt")
 
     with pytest.raises(error_type):
-        await client.create_private_repository("condo-a")
+        await client.get_repository("acme/docs")
 
 
 @pytest.mark.parametrize(
@@ -393,13 +350,11 @@ async def test_timeout_and_disconnect_have_uncertain_result(
     transport_error: httpx.RequestError,
 ) -> None:
     respx.post(TOKEN_URL).mock(return_value=token_response())
-    respx.post("https://api.github.com/orgs/acme/repos").mock(
-        side_effect=transport_error
-    )
+    respx.get(REPO_URL).mock(side_effect=transport_error)
     client = GitHubClient.for_test("acme", "9", "app-jwt")
 
     with pytest.raises(GitHubUncertainError):
-        await client.create_private_repository("condo-a")
+        await client.get_repository("acme/docs")
 
 
 async def test_missing_private_key_raises_configuration_error() -> None:
@@ -413,7 +368,7 @@ async def test_missing_private_key_raises_configuration_error() -> None:
     )
 
     with pytest.raises(GitHubConfigurationError):
-        await client.create_private_repository("condo-a")
+        await client.get_repository("acme/docs")
 
 
 async def test_invalid_private_key_raises_configuration_error() -> None:
@@ -427,4 +382,4 @@ async def test_invalid_private_key_raises_configuration_error() -> None:
     )
 
     with pytest.raises(GitHubConfigurationError):
-        await client.create_private_repository("condo-a")
+        await client.get_repository("acme/docs")
