@@ -26,3 +26,11 @@ def test_documentation_covers_compose_and_local_windows_dev() -> None:
     assert "uv run fastapi dev src/doc_version_manager/main.py" in readme
     assert "alembic" not in readme.lower()
     assert "postgres" not in readme.lower()
+
+
+def test_removed_persistence_modules_are_gone() -> None:
+    src = PROJECT_ROOT / "src" / "doc_version_manager"
+    assert not (src / "database.py").exists()
+    assert not (src / "condominiums").exists()
+    assert not (PROJECT_ROOT / "alembic.ini").exists()
+    assert not (PROJECT_ROOT / "web").exists()
