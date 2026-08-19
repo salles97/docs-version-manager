@@ -2,7 +2,16 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,6 +22,7 @@ from doc_version_manager.auth.dependencies import (
 )
 from doc_version_manager.auth.schemas import Identity
 from doc_version_manager.condominiums.models import Condominium
+from doc_version_manager.condominiums.service import get_github_gateway
 from doc_version_manager.config import Settings, get_settings
 from doc_version_manager.database import get_session
 from doc_version_manager.documents.models import Document, Package
@@ -22,8 +32,11 @@ from doc_version_manager.documents.schemas import (
     CreatePackageRequest,
     DocumentResponse,
     PackageResponse,
+    VersionRead,
 )
+from doc_version_manager.documents.service import publish_version
 from doc_version_manager.errors import AppError
+from doc_version_manager.github.protocol import GitHubGateway
 
 router = APIRouter(tags=["documentos"])
 
@@ -183,3 +196,53 @@ async def list_documents(
         .order_by(Document.code)
     )
     return list(documents)
+
+
+@router.post(
+    "/documentos/{document_id}/versoes",
+    response_model=VersionRead,
+    response_model_by_alias=True,
+    status_code=status.HTTP_201_CREATED,
+)
+async def post_version(
+    document_id: UUID,
+    request: Request,
+    response: Response,
+    file: Annotated[UploadFile, File()],
+    source_revision: Annotated[
+        str,
+        Form(alias="sourceRevision", min_length=1, max_length=100),
+    ],
+    idempotency_key: Annotated[
+        str,
+        Form(alias="idempotencyKey", min_length=1, max_length=100),
+    ],
+    identity: Annotated[Identity, Depends(get_current_identity)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    github: Annotated[GitHubGateway, Depends(get_github_gateway)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> VersionRead:
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            if int(content_length) > settings.max_upload_bytes:
+                raise AppError(422, "validation_error", "Arquivo excede o limite")
+        except ValueError:
+            raise AppError(
+                422,
+                "validation_error",
+                "Content-Length inválido",
+            ) from None
+
+    version = await publish_version(
+        document_id,
+        file,
+        source_revision,
+        idempotency_key,
+        identity,
+        session,
+        github,
+    )
+    if not version.created:
+        response.status_code = status.HTTP_200_OK
+    return version
