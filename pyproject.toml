@@ -3,15 +3,11 @@ name = "doc-version-manager"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
-  "alembic",
   "fastapi",
   "httpx",
-  "psycopg[binary,pool]",
-  "pwdlib[argon2]",
   "pydantic-settings",
   "pyjwt[crypto]",
   "python-multipart",
-  "sqlalchemy[asyncio]",
   "uvicorn[standard]",
 ]
 

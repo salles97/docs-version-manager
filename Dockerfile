@@ -10,8 +10,6 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 COPY src ./src
-COPY migrations ./migrations
-COPY alembic.ini ./
 
 ENV PATH="/app/.venv/bin:$PATH"
 ENV PYTHONPATH="/app/src"
