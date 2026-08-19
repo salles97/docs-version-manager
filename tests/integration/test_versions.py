@@ -51,6 +51,27 @@ async def test_list_and_download_historical_version() -> None:
     assert missing.status_code == 404
 
 
+async def test_download_returns_404_when_tag_exists_but_file_missing() -> None:
+    get_settings.cache_clear()
+    github = FakeGitHub()
+    github.tags["PAC-001/modelo.ifc/v1"] = "commit-missing-file"
+    application = create_app()
+    application.dependency_overrides[get_github] = lambda: github
+    async with AsyncClient(
+        transport=ASGITransport(app=application),
+        base_url="http://test",
+    ) as client:
+        response = await client.get(
+            "/pacotes/PAC-001/arquivos/modelo.ifc/versoes/v1/download",
+            headers={"X-Api-Key": "test-key"},
+        )
+    assert response.status_code == 404
+    body = response.json()
+    assert "error" in body
+    assert body["error"]["code"]
+    assert body["error"]["message"]
+
+
 async def test_invalid_version_format_is_unprocessable() -> None:
     get_settings.cache_clear()
     application = create_app()
