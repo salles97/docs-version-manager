@@ -6,7 +6,7 @@ class GitHubConfigurationError(AppError):
         super().__init__(
             502,
             "github_configuration_error",
-            "Falha de configuração do GitHub",
+            "GitHub configuration failed",
         )
 
 
@@ -15,7 +15,7 @@ class GitHubNotFoundError(AppError):
         super().__init__(
             404,
             "github_not_found",
-            "Recurso não encontrado no GitHub",
+            "Resource not found on GitHub",
         )
 
 
@@ -24,7 +24,7 @@ class GitHubConflictError(AppError):
         super().__init__(
             409,
             "github_conflict",
-            "Conflito ao atualizar o GitHub",
+            "Conflict updating GitHub",
         )
 
 
@@ -33,7 +33,7 @@ class GitHubUncertainError(AppError):
         super().__init__(
             503,
             "github_result_unknown",
-            "Resultado da operação no GitHub é incerto",
+            "GitHub operation result is uncertain",
         )
 
 
@@ -42,5 +42,5 @@ class GitHubRequestRejectedError(AppError):
         super().__init__(
             502,
             "github_request_rejected",
-            "GitHub rejeitou a operação",
+            "GitHub rejected the operation",
         )

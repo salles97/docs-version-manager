@@ -7,16 +7,16 @@ EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 def normalize_package_code(value: str) -> str:
     if not SAFE_PACKAGE.fullmatch(value):
-        raise ValueError("Código de pacote inválido")
+        raise ValueError("Invalid package code")
     return re.sub(r"[ _]+", "-", value.strip()).upper()
 
 
 def validate_filename(value: str) -> str:
     name = value.strip()
     if "/" in name or "\\" in name or not SAFE_FILENAME.fullmatch(name):
-        raise ValueError("Nome de arquivo inválido")
+        raise ValueError("Invalid file name")
     if "." not in name or name.startswith("."):
-        raise ValueError("Nome de arquivo inválido")
+        raise ValueError("Invalid file name")
     return name
 
 
@@ -30,7 +30,7 @@ def tag_prefix(package_code: str, filename: str) -> str:
 
 def build_tag_name(package_code: str, filename: str, version: int) -> str:
     if version < 1:
-        raise ValueError("Versão inválida")
+        raise ValueError("Invalid version")
     return f"{build_git_path(package_code, filename)}/v{version}"
 
 
@@ -54,7 +54,7 @@ def validate_author(name: str, email: str) -> tuple[str, str]:
     cleaned_name = name.strip()
     cleaned_email = email.strip()
     if not cleaned_name or len(cleaned_name) > 100:
-        raise ValueError("Autor inválido")
+        raise ValueError("Invalid author")
     if not EMAIL.fullmatch(cleaned_email):
-        raise ValueError("Autor inválido")
+        raise ValueError("Invalid author")
     return cleaned_name, cleaned_email

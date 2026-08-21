@@ -63,6 +63,54 @@ uv run fastapi dev src/doc_version_manager/main.py
 
 A API fica disponível em `http://localhost:8000`.
 
+OpenAPI/Swagger: `http://localhost:8000/docs`.
+
+## Endpoints
+
+Rotas de negócio exigem o header `X-Api-Key` com o mesmo valor de `API_KEY`.
+Não há cadastro de pacote: o primeiro `POST` cria a pasta no repositório.
+
+| Método | Path | Auth | Descrição |
+|--------|------|------|-----------|
+| GET | `/health` | não | Saúde da aplicação |
+| GET | `/ready` | não | Confere o repositório GitHub |
+| GET | `/packages` | `X-Api-Key` | Lista pastas (pacotes) na raiz |
+| GET | `/packages/{code}/files` | `X-Api-Key` | Lista arquivos do pacote |
+| POST | `/packages/{code}/files` | `X-Api-Key` | Publica um arquivo (commit + tag `vN`) |
+| GET | `/packages/{code}/files/{name}/versions` | `X-Api-Key` | Lista versões, da mais recente à mais antiga |
+| GET | `/packages/{code}/files/{name}/versions/{version}` | `X-Api-Key` | Metadados de uma versão (`v1`, `v2`, …) |
+| GET | `/packages/{code}/files/{name}/versions/{version}/download` | `X-Api-Key` | Download do conteúdo nessa versão |
+
+### Publicar arquivo
+
+`POST /packages/{code}/files` — `multipart/form-data`:
+
+| Campo | Tipo | Obrigatório |
+|-------|------|-------------|
+| `file` | arquivo | sim |
+| `authorName` | texto | sim |
+| `authorEmail` | texto | sim |
+
+Resposta `201`:
+
+```json
+{
+  "package": "PAC-001",
+  "filename": "modelo.ifc",
+  "version": "v1",
+  "commitSha": "...",
+  "path": "PAC-001/modelo.ifc"
+}
+```
+
+### Listagens
+
+`GET /packages` → `[{"code":"PAC-001"}]`
+
+`GET /packages/{code}/files` → `[{"name":"modelo.ifc","path":"PAC-001/modelo.ifc","size":7}]`
+
+`GET /packages/{code}/files/{name}/versions` → `[{"version":"v2","commitSha":"...","tag":"PAC-001/modelo.ifc/v2"}]`
+
 ## Verificação
 
 ```powershell

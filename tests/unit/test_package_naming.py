@@ -17,7 +17,7 @@ def test_normalize_package_code_uppercases_and_hyphenates() -> None:
 
 
 def test_normalize_package_code_rejects_traversal() -> None:
-    with pytest.raises(ValueError, match="Código de pacote inválido"):
+    with pytest.raises(ValueError, match="Invalid package code"):
         normalize_package_code("../secret")
 
 
@@ -26,7 +26,7 @@ def test_validate_filename_keeps_name_and_extension() -> None:
 
 
 def test_validate_filename_rejects_path_separator() -> None:
-    with pytest.raises(ValueError, match="Nome de arquivo inválido"):
+    with pytest.raises(ValueError, match="Invalid file name"):
         validate_filename("a/b.ifc")
 
 
@@ -45,5 +45,5 @@ def test_next_version_number_starts_at_one() -> None:
 
 def test_validate_author_requires_email_shape() -> None:
     assert validate_author("Ada", "ada@example.com") == ("Ada", "ada@example.com")
-    with pytest.raises(ValueError, match="Autor inválido"):
+    with pytest.raises(ValueError, match="Invalid author"):
         validate_author("Ada", "not-an-email")

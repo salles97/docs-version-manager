@@ -17,14 +17,14 @@ class AppError(Exception):
 
 
 ERRORS_BY_STATUS: dict[int, tuple[str, str]] = {
-    401: ("unauthorized", "Não autenticado"),
-    403: ("forbidden", "Acesso negado"),
-    404: ("not_found", "Recurso não encontrado"),
-    409: ("conflict", "Conflito"),
-    422: ("validation_error", "Dados inválidos"),
-    500: ("internal_error", "Erro interno"),
-    502: ("upstream_error", "Falha no serviço externo"),
-    503: ("service_unavailable", "Serviço indisponível"),
+    401: ("unauthorized", "Not authenticated"),
+    403: ("forbidden", "Access denied"),
+    404: ("not_found", "Resource not found"),
+    409: ("conflict", "Conflict"),
+    422: ("validation_error", "Invalid data"),
+    500: ("internal_error", "Internal error"),
+    502: ("upstream_error", "Upstream service failed"),
+    503: ("service_unavailable", "Service unavailable"),
 }
 
 
@@ -56,7 +56,7 @@ def register_error_handlers(app: FastAPI) -> None:
         request: Request,
         exc: StarletteHTTPException,
     ) -> JSONResponse:
-        default = ("http_error", "Erro HTTP")
+        default = ("http_error", "HTTP error")
         code, message = ERRORS_BY_STATUS.get(exc.status_code, default)
         return error_response(exc.status_code, code, message)
 

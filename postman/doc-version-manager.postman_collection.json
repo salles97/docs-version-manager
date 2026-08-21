@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "a1b2c3d4-e5f6-7890-abcd-doc001234567",
     "name": "doc-version-manager",
-    "description": "Collection da API atual.\n\nAutenticação: header X-Api-Key (variável apiKey).\nRotas: /health, /ready e /pacotes.",
+    "description": "Current API collection.\n\nAuth: X-Api-Key header (apiKey variable).\nRoutes: /health, /ready and /packages.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -43,7 +43,7 @@
       "value": "modelo.ifc"
     },
     {
-      "key": "versao",
+      "key": "version",
       "value": "v1"
     }
   ],
@@ -64,7 +64,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["health"]
             },
-            "description": "Verifica se a aplicação está respondendo."
+            "description": "Checks that the application is responding."
           },
           "event": [
             {
@@ -97,7 +97,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["ready"]
             },
-            "description": "Consulta o repositório GitHub configurado."
+            "description": "Queries the configured GitHub repository."
           },
           "event": [
             {
@@ -120,19 +120,19 @@
       ]
     },
     {
-      "name": "Pacotes",
+      "name": "Packages",
       "item": [
         {
-          "name": "Listar Pacotes (GET /pacotes)",
+          "name": "List Packages (GET /packages)",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/pacotes",
+              "raw": "{{baseUrl}}/packages",
               "host": ["{{baseUrl}}"],
-              "path": ["pacotes"]
+              "path": ["packages"]
             },
-            "description": "Lista pastas na raiz do repositório."
+            "description": "Lists folders at the repository root."
           },
           "event": [
             {
@@ -140,13 +140,13 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Listagem OK', function () {",
+                  "pm.test('List OK', function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
                   "",
                   "const items = pm.response.json();",
                   "if (items.length > 0 && !pm.collectionVariables.get('packageCode')) {",
-                  "    pm.collectionVariables.set('packageCode', items[0].codigo);",
+                  "    pm.collectionVariables.set('packageCode', items[0].code);",
                   "}"
                 ]
               }
@@ -154,16 +154,16 @@
           ]
         },
         {
-          "name": "Listar Arquivos (GET /pacotes/{codigo}/arquivos)",
+          "name": "List Files (GET /packages/{code}/files)",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/pacotes/{{packageCode}}/arquivos",
+              "raw": "{{baseUrl}}/packages/{{packageCode}}/files",
               "host": ["{{baseUrl}}"],
-              "path": ["pacotes", "{{packageCode}}", "arquivos"]
+              "path": ["packages", "{{packageCode}}", "files"]
             },
-            "description": "Lista arquivos do pacote."
+            "description": "Lists files in the package."
           },
           "event": [
             {
@@ -171,13 +171,13 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Listagem OK', function () {",
+                  "pm.test('List OK', function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
                   "",
                   "const items = pm.response.json();",
                   "if (items.length > 0) {",
-                  "    pm.collectionVariables.set('filename', items[0].nome);",
+                  "    pm.collectionVariables.set('filename', items[0].name);",
                   "}"
                 ]
               }
@@ -185,7 +185,7 @@
           ]
         },
         {
-          "name": "Publicar Arquivo (POST /pacotes/{codigo}/arquivos)",
+          "name": "Publish File (POST /packages/{code}/files)",
           "request": {
             "method": "POST",
             "header": [],
@@ -193,8 +193,8 @@
               "mode": "formdata",
               "formdata": [
                 {
-                  "key": "arquivo",
-                  "description": "Arquivo a publicar (extensão permitida)",
+                  "key": "file",
+                  "description": "File to publish (allowed extension)",
                   "type": "file",
                   "src": []
                 },
@@ -211,11 +211,11 @@
               ]
             },
             "url": {
-              "raw": "{{baseUrl}}/pacotes/{{packageCode}}/arquivos",
+              "raw": "{{baseUrl}}/packages/{{packageCode}}/files",
               "host": ["{{baseUrl}}"],
-              "path": ["pacotes", "{{packageCode}}", "arquivos"]
+              "path": ["packages", "{{packageCode}}", "files"]
             },
-            "description": "Publica o arquivo (commit + tag vN). Campos: arquivo, authorName, authorEmail."
+            "description": "Publishes the file (commit + tag vN). Fields: file, authorName, authorEmail."
           },
           "event": [
             {
@@ -223,14 +223,14 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Arquivo publicado', function () {",
+                  "pm.test('File published', function () {",
                   "    pm.response.to.have.status(201);",
                   "});",
                   "",
                   "const json = pm.response.json();",
-                  "pm.collectionVariables.set('packageCode', json.pacote);",
-                  "pm.collectionVariables.set('filename', json.arquivo);",
-                  "pm.collectionVariables.set('versao', json.versao);"
+                  "pm.collectionVariables.set('packageCode', json.package);",
+                  "pm.collectionVariables.set('filename', json.filename);",
+                  "pm.collectionVariables.set('version', json.version);"
                 ]
               }
             }
@@ -239,25 +239,25 @@
       ]
     },
     {
-      "name": "Versões",
+      "name": "Versions",
       "item": [
         {
-          "name": "Listar Versões (GET .../versoes)",
+          "name": "List Versions (GET .../versions)",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/pacotes/{{packageCode}}/arquivos/{{filename}}/versoes",
+              "raw": "{{baseUrl}}/packages/{{packageCode}}/files/{{filename}}/versions",
               "host": ["{{baseUrl}}"],
               "path": [
-                "pacotes",
+                "packages",
                 "{{packageCode}}",
-                "arquivos",
+                "files",
                 "{{filename}}",
-                "versoes"
+                "versions"
               ]
             },
-            "description": "Lista tags vN do arquivo, da mais recente para a mais antiga."
+            "description": "Lists vN tags for the file, newest first."
           },
           "event": [
             {
@@ -265,13 +265,13 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Listagem OK', function () {",
+                  "pm.test('List OK', function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
                   "",
                   "const items = pm.response.json();",
                   "if (items.length > 0) {",
-                  "    pm.collectionVariables.set('versao', items[0].versao);",
+                  "    pm.collectionVariables.set('version', items[0].version);",
                   "}"
                 ]
               }
@@ -279,23 +279,23 @@
           ]
         },
         {
-          "name": "Detalhe da Versão (GET .../versoes/{versao})",
+          "name": "Version Detail (GET .../versions/{version})",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/pacotes/{{packageCode}}/arquivos/{{filename}}/versoes/{{versao}}",
+              "raw": "{{baseUrl}}/packages/{{packageCode}}/files/{{filename}}/versions/{{version}}",
               "host": ["{{baseUrl}}"],
               "path": [
-                "pacotes",
+                "packages",
                 "{{packageCode}}",
-                "arquivos",
+                "files",
                 "{{filename}}",
-                "versoes",
-                "{{versao}}"
+                "versions",
+                "{{version}}"
               ]
             },
-            "description": "Metadados de uma versão (v1, v2, …)."
+            "description": "Metadata for a version (v1, v2, ...)."
           },
           "event": [
             {
@@ -303,12 +303,12 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Detalhe OK', function () {",
+                  "pm.test('Detail OK', function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
                   "",
-                  "pm.test('Versão corresponde', function () {",
-                  "    pm.expect(pm.response.json().versao).to.eql(pm.collectionVariables.get('versao'));",
+                  "pm.test('Version matches', function () {",
+                  "    pm.expect(pm.response.json().version).to.eql(pm.collectionVariables.get('version'));",
                   "});"
                 ]
               }
@@ -316,24 +316,24 @@
           ]
         },
         {
-          "name": "Download da Versão (GET .../download)",
+          "name": "Download Version (GET .../download)",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/pacotes/{{packageCode}}/arquivos/{{filename}}/versoes/{{versao}}/download",
+              "raw": "{{baseUrl}}/packages/{{packageCode}}/files/{{filename}}/versions/{{version}}/download",
               "host": ["{{baseUrl}}"],
               "path": [
-                "pacotes",
+                "packages",
                 "{{packageCode}}",
-                "arquivos",
+                "files",
                 "{{filename}}",
-                "versoes",
-                "{{versao}}",
+                "versions",
+                "{{version}}",
                 "download"
               ]
             },
-            "description": "Baixa o conteúdo na ref da tag."
+            "description": "Downloads the content at the tag ref."
           },
           "event": [
             {
@@ -345,7 +345,7 @@
                   "    pm.response.to.have.status(200);",
                   "});",
                   "",
-                  "pm.test('Content-Disposition presente', function () {",
+                  "pm.test('Content-Disposition present', function () {",
                   "    pm.response.to.have.header('Content-Disposition');",
                   "});"
                 ]

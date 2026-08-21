@@ -1,52 +1,52 @@
 # Postman — doc-version-manager
 
-Collection mínima para validar a API local com header `X-Api-Key`.
+Minimal collection to exercise the local API with the `X-Api-Key` header.
 
-## Arquivos
+## Files
 
-| Arquivo | Descrição |
-|---------|-----------|
-| `doc-version-manager.postman_collection.json` | Collection v2.1 com as rotas atuais |
-| `doc-version-manager.postman_environment.json` | Environment local (`baseUrl`, `apiKey`) |
+| File | Description |
+|------|-------------|
+| `doc-version-manager.postman_collection.json` | Collection v2.1 with current routes |
+| `doc-version-manager.postman_environment.json` | Local environment (`baseUrl`, `apiKey`) |
 
-## Importação
+## Import
 
-1. Abra o Postman.
-2. **Import** → os dois arquivos JSON.
-3. Selecione o environment **doc-version-manager Local**.
-4. Preencha `apiKey` com o mesmo valor de `API_KEY` no `.env`.
+1. Open Postman.
+2. **Import** → both JSON files.
+3. Select the **doc-version-manager Local** environment.
+4. Set `apiKey` to the same value as `API_KEY` in `.env`.
 
-## Pré-requisitos
+## Prerequisites
 
-- API em `http://localhost:8000` (`docker compose up --build` ou `uv run fastapi dev src/doc_version_manager/main.py`)
-- GitHub App e repositório configurados no `.env` para publicar e listar
+- API at `http://localhost:8000` (`docker compose up --build` or `uv run fastapi dev src/doc_version_manager/main.py`)
+- GitHub App and repository configured in `.env` to publish and list
 
-Não há JWT, login, usuários nem condomínios.
+There is no JWT, login, users, or condominiums.
 
-## Ordem sugerida
+## Suggested order
 
-| # | Request | Salva variável |
+| # | Request | Saves variable |
 |---|---------|----------------|
 | 1 | Health Check | — |
 | 2 | Readiness Check | — |
-| 3 | Listar Pacotes | `packageCode` *(se vazio)* |
-| 4 | Publicar Arquivo | `packageCode`, `filename`, `versao` |
-| 5 | Listar Arquivos | `filename` *(se vazio)* |
-| 6 | Listar Versões | `versao` |
-| 7 | Detalhe da Versão | — |
-| 8 | Download da Versão | — |
+| 3 | List Packages | `packageCode` *(if empty)* |
+| 4 | Publish File | `packageCode`, `filename`, `version` |
+| 5 | List Files | `filename` *(if empty)* |
+| 6 | List Versions | `version` |
+| 7 | Version Detail | — |
+| 8 | Download Version | — |
 
-> **Publicar Arquivo:** selecione um arquivo local no campo `arquivo` (extensão permitida, ex. `.ifc` ou `.txt`) antes de enviar.
+> **Publish File:** select a local file in the `file` field (allowed extension, e.g. `.ifc` or `.txt`) before sending.
 
 ## Endpoints
 
-| Método | Path | Auth |
+| Method | Path | Auth |
 |--------|------|------|
-| GET | `/health` | não |
-| GET | `/ready` | não |
-| GET | `/pacotes` | `X-Api-Key` |
-| GET | `/pacotes/{codigo}/arquivos` | `X-Api-Key` |
-| POST | `/pacotes/{codigo}/arquivos` | `X-Api-Key` |
-| GET | `/pacotes/{codigo}/arquivos/{nome}/versoes` | `X-Api-Key` |
-| GET | `/pacotes/{codigo}/arquivos/{nome}/versoes/{versao}` | `X-Api-Key` |
-| GET | `/pacotes/{codigo}/arquivos/{nome}/versoes/{versao}/download` | `X-Api-Key` |
+| GET | `/health` | no |
+| GET | `/ready` | no |
+| GET | `/packages` | `X-Api-Key` |
+| GET | `/packages/{code}/files` | `X-Api-Key` |
+| POST | `/packages/{code}/files` | `X-Api-Key` |
+| GET | `/packages/{code}/files/{name}/versions` | `X-Api-Key` |
+| GET | `/packages/{code}/files/{name}/versions/{version}` | `X-Api-Key` |
+| GET | `/packages/{code}/files/{name}/versions/{version}/download` | `X-Api-Key` |

@@ -61,6 +61,6 @@ async def test_unexpected_error_returns_500_without_internals() -> None:
         response = await client.get("/ready")
     assert response.status_code == 500
     assert response.json() == {
-        "error": {"code": "internal_error", "message": "Erro interno"}
+        "error": {"code": "internal_error", "message": "Internal error"}
     }
     assert "secret internals" not in response.text

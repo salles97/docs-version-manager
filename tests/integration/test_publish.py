@@ -16,7 +16,7 @@ def _app(github: FakeGitHub | None = None) -> tuple[object, FakeGitHub]:
 
 async def test_publish_creates_v1_then_v2_with_author() -> None:
     application, github = _app()
-    files = {"arquivo": ("modelo.ifc", b"ifc-one", "application/octet-stream")}
+    files = {"file": ("modelo.ifc", b"ifc-one", "application/octet-stream")}
     data = {"authorName": "Ada", "authorEmail": "ada@example.com"}
     headers = {"X-Api-Key": "test-key"}
     async with AsyncClient(
@@ -24,19 +24,19 @@ async def test_publish_creates_v1_then_v2_with_author() -> None:
         base_url="http://test",
     ) as client:
         first = await client.post(
-            "/pacotes/pac-001/arquivos", files=files, data=data, headers=headers
+            "/packages/pac-001/files", files=files, data=data, headers=headers
         )
         second = await client.post(
-            "/pacotes/pac-001/arquivos",
-            files={"arquivo": ("modelo.ifc", b"ifc-two", "application/octet-stream")},
+            "/packages/pac-001/files",
+            files={"file": ("modelo.ifc", b"ifc-two", "application/octet-stream")},
             data=data,
             headers=headers,
         )
 
     assert first.status_code == 201
-    assert first.json()["versao"] == "v1"
-    assert first.json()["pacote"] == "PAC-001"
-    assert second.json()["versao"] == "v2"
+    assert first.json()["version"] == "v1"
+    assert first.json()["package"] == "PAC-001"
+    assert second.json()["version"] == "v2"
     assert "PAC-001/modelo.ifc/v1" in github.tags
     assert "PAC-001/modelo.ifc/v2" in github.tags
 
@@ -48,8 +48,8 @@ async def test_publish_without_api_key_is_unauthorized() -> None:
         base_url="http://test",
     ) as client:
         response = await client.post(
-            "/pacotes/PAC-001/arquivos",
-            files={"arquivo": ("modelo.ifc", b"x", "application/octet-stream")},
+            "/packages/PAC-001/files",
+            files={"file": ("modelo.ifc", b"x", "application/octet-stream")},
             data={"authorName": "Ada", "authorEmail": "ada@example.com"},
         )
     assert response.status_code == 401
@@ -64,14 +64,14 @@ async def test_publish_retries_taken_tag_without_extra_commit() -> None:
         base_url="http://test",
     ) as client:
         response = await client.post(
-            "/pacotes/PAC-001/arquivos",
-            files={"arquivo": ("modelo.ifc", b"ifc-one", "application/octet-stream")},
+            "/packages/PAC-001/files",
+            files={"file": ("modelo.ifc", b"ifc-one", "application/octet-stream")},
             data={"authorName": "Ada", "authorEmail": "ada@example.com"},
             headers={"X-Api-Key": "test-key"},
         )
 
     assert response.status_code == 201
-    assert response.json()["versao"] == "v2"
+    assert response.json()["version"] == "v2"
     assert github.commits == 1
     assert github.tags["PAC-001/modelo.ifc/v1"] == "other-sha"
     assert github.tags["PAC-001/modelo.ifc/v2"] == "commit-1"
@@ -86,14 +86,14 @@ async def test_publish_retries_put_file_conflict_and_succeeds() -> None:
         base_url="http://test",
     ) as client:
         response = await client.post(
-            "/pacotes/PAC-001/arquivos",
-            files={"arquivo": ("modelo.ifc", b"ifc-one", "application/octet-stream")},
+            "/packages/PAC-001/files",
+            files={"file": ("modelo.ifc", b"ifc-one", "application/octet-stream")},
             data={"authorName": "Ada", "authorEmail": "ada@example.com"},
             headers={"X-Api-Key": "test-key"},
         )
 
     assert response.status_code == 201
-    assert response.json()["versao"] == "v1"
+    assert response.json()["version"] == "v1"
     assert github.commits == 1
     assert github.tags == {"PAC-001/modelo.ifc/v1": "commit-1"}
 
@@ -105,8 +105,8 @@ async def test_publish_rejects_disallowed_extension() -> None:
         base_url="http://test",
     ) as client:
         response = await client.post(
-            "/pacotes/PAC-001/arquivos",
-            files={"arquivo": ("malware.exe", b"x", "application/octet-stream")},
+            "/packages/PAC-001/files",
+            files={"file": ("malware.exe", b"x", "application/octet-stream")},
             data={"authorName": "Ada", "authorEmail": "ada@example.com"},
             headers={"X-Api-Key": "test-key"},
         )

@@ -41,10 +41,10 @@ async def _read_upload(upload: UploadFile, max_upload_bytes: int) -> bytes:
     while chunk := await upload.read(UPLOAD_CHUNK_BYTES):
         size += len(chunk)
         if size > max_upload_bytes:
-            raise AppError(422, "validation_error", "Arquivo excede o limite")
+            raise AppError(422, "validation_error", "File exceeds size limit")
         chunks.append(chunk)
     if size == 0:
-        raise AppError(422, "validation_error", "Arquivo vazio")
+        raise AppError(422, "validation_error", "Empty file")
     return b"".join(chunks)
 
 
@@ -73,7 +73,7 @@ async def publish_file(
 
     extension = filename.rsplit(".", 1)[-1].lower()
     if extension not in _allowed_extensions(settings):
-        raise AppError(422, "validation_error", "Extensão não permitida")
+        raise AppError(422, "validation_error", "Extension not allowed")
 
     content = await _read_upload(upload, settings.max_upload_bytes)
     path = build_git_path(package, filename)
@@ -123,11 +123,11 @@ async def publish_file(
                     if matched is not None:
                         version_label = matched.rsplit("/", 1)[-1]
                         return PublishedFile(
-                            pacote=package,
-                            arquivo=filename,
-                            versao=version_label,
+                            package=package,
+                            filename=filename,
+                            version=version_label,
                             commitSha=result.commit_sha,
-                            caminho=path,
+                            path=path,
                         )
                     if isinstance(exc, GitHubUncertainError):
                         continue
@@ -135,17 +135,17 @@ async def publish_file(
                     continue
 
                 return PublishedFile(
-                    pacote=package,
-                    arquivo=filename,
-                    versao=f"v{version}",
+                    package=package,
+                    filename=filename,
+                    version=f"v{version}",
                     commitSha=result.commit_sha,
-                    caminho=path,
+                    path=path,
                 )
             break
 
     if last_error is not None:
         raise last_error
-    raise AppError(409, "conflict", "Não foi possível publicar o arquivo")
+    raise AppError(409, "conflict", "Could not publish the file")
 
 
 def _repository(settings: Settings) -> str:
@@ -161,7 +161,7 @@ async def list_packages(
         (entry for entry in entries if entry.type == "dir"),
         key=lambda entry: entry.name,
     )
-    return [PackageRead(codigo=entry.name) for entry in directories]
+    return [PackageRead(code=entry.name) for entry in directories]
 
 
 async def list_files(
@@ -177,9 +177,9 @@ async def list_files(
     entries = await github.list_directory(_repository(settings), package)
     files = [entry for entry in entries if entry.type == "file"]
     if not files:
-        raise AppError(404, "not_found", "Pacote não encontrado")
+        raise AppError(404, "not_found", "Package not found")
     return [
-        FileRead(nome=entry.name, caminho=entry.path, tamanho=entry.size)
+        FileRead(name=entry.name, path=entry.path, size=entry.size)
         for entry in files
     ]
 
@@ -196,13 +196,13 @@ def _package_and_filename(package_code: str, filename: str) -> tuple[str, str]:
 
 def _require_version_label(versao: str) -> str:
     if not VERSION_LABEL.fullmatch(versao):
-        raise AppError(422, "validation_error", "Versão inválida")
+        raise AppError(422, "validation_error", "Invalid version")
     return versao
 
 
 def _version_read(tag: GitHubTag) -> VersionRead:
     return VersionRead(
-        versao=tag.name.rsplit("/", 1)[-1],
+        version=tag.name.rsplit("/", 1)[-1],
         commitSha=tag.commit_sha,
         tag=tag.name,
     )
@@ -249,7 +249,7 @@ async def get_file_version(
         None,
     )
     if matched is None:
-        raise AppError(404, "not_found", "Versão não encontrada")
+        raise AppError(404, "not_found", "Version not found")
     return _version_read(matched)
 
 

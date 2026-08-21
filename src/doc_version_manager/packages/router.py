@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Form, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 from fastapi.responses import StreamingResponse
 
 from doc_version_manager.auth.api_key import require_api_key_header
@@ -23,13 +23,13 @@ from doc_version_manager.packages.service import (
 )
 
 router = APIRouter(
-    tags=["pacotes"],
+    tags=["packages"],
     dependencies=[Depends(require_api_key_header)],
 )
 
 
 @router.get(
-    "/pacotes",
+    "/packages",
     response_model=list[PackageRead],
     response_model_by_alias=True,
 )
@@ -41,27 +41,27 @@ async def get_packages(
 
 
 @router.get(
-    "/pacotes/{codigo}/arquivos",
+    "/packages/{code}/files",
     response_model=list[FileRead],
     response_model_by_alias=True,
 )
 async def get_package_files(
-    codigo: str,
+    code: str,
     settings: Annotated[Settings, Depends(get_settings)],
     github: Annotated[GitHubGateway, Depends(get_github)],
 ) -> list[FileRead]:
-    return await list_files(github, settings, codigo)
+    return await list_files(github, settings, code)
 
 
 @router.post(
-    "/pacotes/{codigo}/arquivos",
+    "/packages/{code}/files",
     response_model=PublishedFile,
     response_model_by_alias=True,
     status_code=status.HTTP_201_CREATED,
 )
 async def publish(
-    codigo: str,
-    arquivo: UploadFile,
+    code: str,
+    file: Annotated[UploadFile, File()],
     authorName: Annotated[str, Form()],
     authorEmail: Annotated[str, Form()],
     settings: Annotated[Settings, Depends(get_settings)],
@@ -70,51 +70,53 @@ async def publish(
     return await publish_file(
         github,
         settings,
-        codigo,
-        arquivo,
+        code,
+        file,
         authorName,
         authorEmail,
     )
 
 
 @router.get(
-    "/pacotes/{codigo}/arquivos/{nome}/versoes",
+    "/packages/{code}/files/{name}/versions",
     response_model=list[VersionRead],
     response_model_by_alias=True,
 )
 async def get_versions(
-    codigo: str,
-    nome: str,
+    code: str,
+    name: str,
     settings: Annotated[Settings, Depends(get_settings)],
     github: Annotated[GitHubGateway, Depends(get_github)],
 ) -> list[VersionRead]:
-    return await list_versions(github, settings, codigo, nome)
+    return await list_versions(github, settings, code, name)
 
 
 @router.get(
-    "/pacotes/{codigo}/arquivos/{nome}/versoes/{versao}",
+    "/packages/{code}/files/{name}/versions/{version}",
     response_model=VersionRead,
     response_model_by_alias=True,
 )
 async def get_version(
-    codigo: str,
-    nome: str,
-    versao: str,
+    code: str,
+    name: str,
+    version: str,
     settings: Annotated[Settings, Depends(get_settings)],
     github: Annotated[GitHubGateway, Depends(get_github)],
 ) -> VersionRead:
-    return await get_file_version(github, settings, codigo, nome, versao)
+    return await get_file_version(github, settings, code, name, version)
 
 
-@router.get("/pacotes/{codigo}/arquivos/{nome}/versoes/{versao}/download")
+@router.get("/packages/{code}/files/{name}/versions/{version}/download")
 async def download_version(
-    codigo: str,
-    nome: str,
-    versao: str,
+    code: str,
+    name: str,
+    version: str,
     settings: Annotated[Settings, Depends(get_settings)],
     github: Annotated[GitHubGateway, Depends(get_github)],
 ) -> StreamingResponse:
-    filename, stream = await stream_file_version(github, settings, codigo, nome, versao)
+    filename, stream = await stream_file_version(
+        github, settings, code, name, version
+    )
     return StreamingResponse(
         stream,
         media_type="application/octet-stream",

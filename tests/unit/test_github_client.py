@@ -34,27 +34,27 @@ def test_github_error_contracts() -> None:
     assert vars(GitHubConfigurationError()) == {
         "status_code": 502,
         "code": "github_configuration_error",
-        "message": "Falha de configuração do GitHub",
+            "message": "GitHub configuration failed",
     }
     assert vars(GitHubNotFoundError()) == {
         "status_code": 404,
         "code": "github_not_found",
-        "message": "Recurso não encontrado no GitHub",
+            "message": "Resource not found on GitHub",
     }
     assert vars(GitHubConflictError()) == {
         "status_code": 409,
         "code": "github_conflict",
-        "message": "Conflito ao atualizar o GitHub",
+            "message": "Conflict updating GitHub",
     }
     assert vars(GitHubUncertainError()) == {
         "status_code": 503,
         "code": "github_result_unknown",
-        "message": "Resultado da operação no GitHub é incerto",
+            "message": "GitHub operation result is uncertain",
     }
     assert vars(GitHubRequestRejectedError()) == {
         "status_code": 502,
         "code": "github_request_rejected",
-        "message": "GitHub rejeitou a operação",
+            "message": "GitHub rejected the operation",
     }
 
 

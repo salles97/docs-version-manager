@@ -24,7 +24,7 @@ def require_api_key(provided: str | None, settings: Settings) -> None:
             expected.encode("utf-8"),
         )
     ):
-        raise AppError(401, "unauthorized", "Não autenticado")
+        raise AppError(401, "unauthorized", "Not authenticated")
 
 
 async def require_api_key_header(

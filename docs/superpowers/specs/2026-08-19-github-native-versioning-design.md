@@ -93,25 +93,26 @@ do arquivo na ref da tag.
 ## API
 
 ```text
-GET    /pacotes
-GET    /pacotes/{codigo}/arquivos
-POST   /pacotes/{codigo}/arquivos
-GET    /pacotes/{codigo}/arquivos/{nome}/versoes
-GET    /pacotes/{codigo}/arquivos/{nome}/versoes/{versao}
-GET    /pacotes/{codigo}/arquivos/{nome}/versoes/{versao}/download
+GET    /packages
+GET    /packages/{code}/files
+POST   /packages/{code}/files
+GET    /packages/{code}/files/{name}/versions
+GET    /packages/{code}/files/{name}/versions/{version}
+GET    /packages/{code}/files/{name}/versions/{version}/download
 
 GET    /health
 GET    /ready
 ```
 
-`POST` é upsert. `{versao}` é `v1`, `v2`, etc. Respostas JSON usam aliases
-em português (`codigo`, `nome`, `versao`, `commitSha`, `caminho`).
+`POST` is an upsert. `{version}` is `v1`, `v2`, etc. JSON keys are English
+(`code`, `name`, `version`, `commitSha`, `path`). Multipart fields are
+`file`, `authorName`, `authorEmail`.
 
 Contratos no OpenAPI do FastAPI. Endpoints de negócio exigem `X-Api-Key`.
 
 ## Fluxo de publicação
 
-1. Cliente envia multipart: arquivo, `authorName`, `authorEmail`.
+1. Cliente envia multipart: `file`, `authorName`, `authorEmail`.
 2. API valida a chave, o código do pacote, o nome do arquivo, a extensão,
    o tamanho, o autor e o e-mail.
 3. Com o lock de publicação, lista tags do prefixo `{pacote}/{arquivo}/` e

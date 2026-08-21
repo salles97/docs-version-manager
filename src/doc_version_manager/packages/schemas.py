@@ -4,30 +4,30 @@ from pydantic import BaseModel, ConfigDict, Field
 class PackageRead(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    code: str = Field(alias="codigo")
+    code: str
 
 
 class FileRead(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    name: str = Field(alias="nome")
-    path: str = Field(alias="caminho")
-    size: int = Field(alias="tamanho")
+    name: str
+    path: str
+    size: int
 
 
 class PublishedFile(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    package: str = Field(alias="pacote")
-    filename: str = Field(alias="arquivo")
-    version: str = Field(alias="versao")
+    package: str
+    filename: str
+    version: str
     commit_sha: str = Field(alias="commitSha")
-    path: str = Field(alias="caminho")
+    path: str
 
 
 class VersionRead(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    version: str = Field(alias="versao")
+    version: str
     commit_sha: str = Field(alias="commitSha")
     tag: str

@@ -1,1 +1,1 @@
-"""Pacotes e arquivos versionados no GitHub."""
+"""Versioned packages and files on GitHub."""

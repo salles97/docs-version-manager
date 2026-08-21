@@ -18,33 +18,33 @@ async def test_list_and_download_historical_version() -> None:
         base_url="http://test",
     ) as client:
         await client.post(
-            "/pacotes/PAC-001/arquivos",
-            files={"arquivo": ("modelo.ifc", b"one", "application/octet-stream")},
+            "/packages/PAC-001/files",
+            files={"file": ("modelo.ifc", b"one", "application/octet-stream")},
             data=data,
             headers=headers,
         )
         await client.post(
-            "/pacotes/PAC-001/arquivos",
-            files={"arquivo": ("modelo.ifc", b"two", "application/octet-stream")},
+            "/packages/PAC-001/files",
+            files={"file": ("modelo.ifc", b"two", "application/octet-stream")},
             data=data,
             headers=headers,
         )
         versions = (
             await client.get(
-                "/pacotes/PAC-001/arquivos/modelo.ifc/versoes", headers=headers
+                "/packages/PAC-001/files/modelo.ifc/versions", headers=headers
             )
         ).json()
-        assert [item["versao"] for item in versions] == ["v2", "v1"]
+        assert [item["version"] for item in versions] == ["v2", "v1"]
         meta = await client.get(
-            "/pacotes/PAC-001/arquivos/modelo.ifc/versoes/v1", headers=headers
+            "/packages/PAC-001/files/modelo.ifc/versions/v1", headers=headers
         )
         assert meta.json()["commitSha"] == versions[1]["commitSha"]
         download = await client.get(
-            "/pacotes/PAC-001/arquivos/modelo.ifc/versoes/v1/download",
+            "/packages/PAC-001/files/modelo.ifc/versions/v1/download",
             headers=headers,
         )
         missing = await client.get(
-            "/pacotes/PAC-001/arquivos/modelo.ifc/versoes/v9", headers=headers
+            "/packages/PAC-001/files/modelo.ifc/versions/v9", headers=headers
         )
     assert download.content == b"one"
     assert "modelo.ifc" in download.headers["content-disposition"]
@@ -62,7 +62,7 @@ async def test_download_returns_404_when_tag_exists_but_file_missing() -> None:
         base_url="http://test",
     ) as client:
         response = await client.get(
-            "/pacotes/PAC-001/arquivos/modelo.ifc/versoes/v1/download",
+            "/packages/PAC-001/files/modelo.ifc/versions/v1/download",
             headers={"X-Api-Key": "test-key"},
         )
     assert response.status_code == 404
@@ -81,7 +81,7 @@ async def test_invalid_version_format_is_unprocessable() -> None:
         base_url="http://test",
     ) as client:
         response = await client.get(
-            "/pacotes/PAC-001/arquivos/modelo.ifc/versoes/latest",
+            "/packages/PAC-001/files/modelo.ifc/versions/latest",
             headers={"X-Api-Key": "test-key"},
         )
     assert response.status_code == 422
