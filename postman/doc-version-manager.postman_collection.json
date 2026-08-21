@@ -1,0 +1,359 @@
+{
+  "info": {
+    "_postman_id": "a1b2c3d4-e5f6-7890-abcd-doc001234567",
+    "name": "doc-version-manager",
+    "description": "Current API collection.\n\nAuth: X-Api-Key header (apiKey variable).\nRoutes: /health, /ready and /packages.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "X-Api-Key",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "{{apiKey}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "apiKey",
+      "value": ""
+    },
+    {
+      "key": "packageCode",
+      "value": "PAC-001"
+    },
+    {
+      "key": "filename",
+      "value": "modelo.ifc"
+    },
+    {
+      "key": "version",
+      "value": "v1"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Checks that the application is responding."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Status ok', function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('ok');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Readiness Check",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ready",
+              "host": ["{{baseUrl}}"],
+              "path": ["ready"]
+            },
+            "description": "Queries the configured GitHub repository."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Status ready', function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('ready');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Packages",
+      "item": [
+        {
+          "name": "List Packages (GET /packages)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/packages",
+              "host": ["{{baseUrl}}"],
+              "path": ["packages"]
+            },
+            "description": "Lists folders at the repository root."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('List OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const items = pm.response.json();",
+                  "if (items.length > 0 && !pm.collectionVariables.get('packageCode')) {",
+                  "    pm.collectionVariables.set('packageCode', items[0].code);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List Files (GET /packages/{code}/files)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/packages/{{packageCode}}/files",
+              "host": ["{{baseUrl}}"],
+              "path": ["packages", "{{packageCode}}", "files"]
+            },
+            "description": "Lists files in the package."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('List OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const items = pm.response.json();",
+                  "if (items.length > 0) {",
+                  "    pm.collectionVariables.set('filename', items[0].name);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Publish File (POST /packages/{code}/files)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "description": "File to publish (allowed extension)",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "authorName",
+                  "value": "Ada",
+                  "type": "text"
+                },
+                {
+                  "key": "authorEmail",
+                  "value": "ada@example.com",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/packages/{{packageCode}}/files",
+              "host": ["{{baseUrl}}"],
+              "path": ["packages", "{{packageCode}}", "files"]
+            },
+            "description": "Publishes the file (commit + tag vN). Fields: file, authorName, authorEmail."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('File published', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('packageCode', json.package);",
+                  "pm.collectionVariables.set('filename', json.filename);",
+                  "pm.collectionVariables.set('version', json.version);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Versions",
+      "item": [
+        {
+          "name": "List Versions (GET .../versions)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/packages/{{packageCode}}/files/{{filename}}/versions",
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "packages",
+                "{{packageCode}}",
+                "files",
+                "{{filename}}",
+                "versions"
+              ]
+            },
+            "description": "Lists vN tags for the file, newest first."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('List OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const items = pm.response.json();",
+                  "if (items.length > 0) {",
+                  "    pm.collectionVariables.set('version', items[0].version);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Version Detail (GET .../versions/{version})",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/packages/{{packageCode}}/files/{{filename}}/versions/{{version}}",
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "packages",
+                "{{packageCode}}",
+                "files",
+                "{{filename}}",
+                "versions",
+                "{{version}}"
+              ]
+            },
+            "description": "Metadata for a version (v1, v2, ...)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Detail OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Version matches', function () {",
+                  "    pm.expect(pm.response.json().version).to.eql(pm.collectionVariables.get('version'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Download Version (GET .../download)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/packages/{{packageCode}}/files/{{filename}}/versions/{{version}}/download",
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "packages",
+                "{{packageCode}}",
+                "files",
+                "{{filename}}",
+                "versions",
+                "{{version}}",
+                "download"
+              ]
+            },
+            "description": "Downloads the content at the tag ref."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Download OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Content-Disposition present', function () {",
+                  "    pm.response.to.have.header('Content-Disposition');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

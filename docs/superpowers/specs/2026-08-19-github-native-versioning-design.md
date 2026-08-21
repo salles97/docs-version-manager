@@ -57,7 +57,7 @@ PAC-002/
 
 - Caminho estável: `{pacote}/{arquivo}`.
 - Atualizar é um novo commit no mesmo caminho.
-- O primeiro upload cria a pasta. Não há `POST /pacotes`.
+- O primeiro upload cria a pasta. Não há `POST /packages`.
 - Código do pacote é normalizado para maiúsculas (`pac-001` → `PAC-001`).
 - Nome do arquivo vem do `filename` do upload; caracteres inseguros e
   traversal são rejeitados.
@@ -84,7 +84,7 @@ do arquivo na ref da tag.
   constante). Quem tem a chave acessa todos os pacotes e arquivos.
 - **Pacotes e arquivos** — sem cadastro. Listar pacotes = pastas na raiz.
   Listar arquivos = entradas `file` da pasta. Pasta inexistente → 404.
-- **Publicação** — multipart com o arquivo, `authorName` e `authorEmail`.
+- **Publicação** — multipart com `file`, `authorName` e `authorEmail`.
   O commit no GitHub usa esse autor.
 - **Versões** — cria a tag, lista tags, devolve metadados, faz streaming do
   conteúdo na ref da tag.
@@ -93,25 +93,26 @@ do arquivo na ref da tag.
 ## API
 
 ```text
-GET    /pacotes
-GET    /pacotes/{codigo}/arquivos
-POST   /pacotes/{codigo}/arquivos
-GET    /pacotes/{codigo}/arquivos/{nome}/versoes
-GET    /pacotes/{codigo}/arquivos/{nome}/versoes/{versao}
-GET    /pacotes/{codigo}/arquivos/{nome}/versoes/{versao}/download
+GET    /packages
+GET    /packages/{code}/files
+POST   /packages/{code}/files
+GET    /packages/{code}/files/{name}/versions
+GET    /packages/{code}/files/{name}/versions/{version}
+GET    /packages/{code}/files/{name}/versions/{version}/download
 
 GET    /health
 GET    /ready
 ```
 
-`POST` é upsert. `{versao}` é `v1`, `v2`, etc. Respostas JSON usam aliases
-em português (`codigo`, `nome`, `versao`, `commitSha`, `caminho`).
+`POST` é upsert. `{version}` é `v1`, `v2`, etc. Chaves JSON em inglês
+(`code`, `name`, `version`, `commitSha`, `path`). Campos multipart:
+`file`, `authorName`, `authorEmail`.
 
 Contratos no OpenAPI do FastAPI. Endpoints de negócio exigem `X-Api-Key`.
 
 ## Fluxo de publicação
 
-1. Cliente envia multipart: arquivo, `authorName`, `authorEmail`.
+1. Cliente envia multipart: `file`, `authorName`, `authorEmail`.
 2. API valida a chave, o código do pacote, o nome do arquivo, a extensão,
    o tamanho, o autor e o e-mail.
 3. Com o lock de publicação, lista tags do prefixo `{pacote}/{arquivo}/` e
